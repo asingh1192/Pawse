@@ -83,8 +83,13 @@ dotnet test
 
 ## Licence
 
-To be decided before public release (see design doc §3). All rights
-reserved until then.
+Copyright © 2026 asingh1192. All rights reserved.
+
+No open-source licence has been granted yet — this is a deliberate
+decision, to be revisited before any wider or commercial release.
+You may download and run the unmodified release for personal use.
+Copying, modifying, redistributing, or commercial use of the code,
+the Pawse name, or the artwork requires prior written permission.
 
 
 ## Install
