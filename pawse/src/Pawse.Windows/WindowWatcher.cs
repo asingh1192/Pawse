@@ -75,6 +75,7 @@ public sealed class WindowWatcher : IDisposable
     private IntPtr _foregroundHook;
     private IntPtr _nameChangeHook;
     private ForegroundWindow _last = ForegroundWindow.None;
+    private DateTime _emptySince = DateTime.MaxValue;
 
     /// <summary>Raised on the UI thread when the foreground app/title changes.</summary>
     public event Action<ForegroundWindow>? Changed;
@@ -118,6 +119,15 @@ public sealed class WindowWatcher : IDisposable
         }
     }
 
+    /// <summary>Forget the last reported window so the next Poll re-reports
+    /// whatever is in front, even if it looks unchanged. Used after a slap,
+    /// when focus is in transit between windows.</summary>
+    public void Invalidate()
+    {
+        _last = ForegroundWindow.None;
+        _emptySince = DateTime.MaxValue;
+    }
+
     /// <summary>Fresh snapshot of the foreground window right now, bypassing
     /// the change cache. Used as a safety recheck before locating/slapping:
     /// if the title no longer matches a distraction, the slap must abort.
@@ -129,6 +139,10 @@ public sealed class WindowWatcher : IDisposable
             ? null
             : current;
     }
+
+    /// <summary>Raw fresh read, including shell flyouts and the empty
+    /// "no foreground window" state, so callers can tell them apart.</summary>
+    public ForegroundWindow CurrentSnapshotRaw() => ReadForeground();
 
     /// <summary>Fallback check, called several times a second by the app.
     /// Catches anything the hooks missed; raises Changed only on a real change.</summary>
@@ -144,6 +158,27 @@ public sealed class WindowWatcher : IDisposable
         // Shell panels (Start, calendar, volume, search…) float over the
         // current app without replacing it. Ignore them entirely: the last
         // real window stays "current" and the focus timer keeps running.
+        if (string.IsNullOrWhiteSpace(current.ProcessName))
+        {
+            // No foreground window (window closing, desktop focus, lock
+            // transition). Briefly ignore the flicker, but if it persists,
+            // report "nothing in front" so timers pause instead of running
+            // on a stale title forever.
+            if (_emptySince == DateTime.MaxValue)
+            {
+                _emptySince = DateTime.Now;
+            }
+            else if ((DateTime.Now - _emptySince).TotalSeconds >= 2
+                     && _last != ForegroundWindow.None)
+            {
+                _last = ForegroundWindow.None;
+                Changed?.Invoke(ForegroundWindow.None);
+            }
+            return;
+        }
+
+        _emptySince = DateTime.MaxValue;
+
         if (ShellOverlays.IsIgnored(current.ProcessName, current.Title, current.WindowClass))
         {
             return;
