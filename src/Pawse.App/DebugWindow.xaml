@@ -1,0 +1,16 @@
+<Window x:Class="Pawse.App.DebugWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pawse — watcher debug (local only, nothing is saved or sent)"
+        Width="560" Height="420"
+        WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="What Pawse sees right now" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock x:Name="StatusText" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <TextBlock Margin="0,10,0,4" Text="Recent changes (this session only, never written to disk):"
+                       FontWeight="SemiBold" />
+        </StackPanel>
+        <ListBox x:Name="LogList" FontFamily="Consolas" FontSize="12" />
+    </DockPanel>
+</Window>

@@ -7,4 +7,7 @@
     <!-- Allows building on non-Windows machines (CI, WSL) for compile checks. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pawse.Core\Pawse.Core.csproj" />
+  </ItemGroup>
 </Project>

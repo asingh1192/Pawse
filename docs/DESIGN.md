@@ -2,7 +2,7 @@
 
 **Name:** Pawse *(“paw” + “pause” — confirmed by the user 17 Dec 2026; trademark/domain check still TO VERIFY before any public/business launch)*
 **Version:** 0.4 — 17 December 2026 (name + purpose confirmed; all design questions answered)
-**Status:** Phase 1 built 17 Dec 2026 (overlay, wandering pixel dog, drag, nap-on-click, tray pause/quit; builds clean, core tests written) — awaiting first run on the user's Windows PC. Repo: `~/workspace/pawse`.
+**Status:** Phase 1 confirmed working on the user's Windows PC (17 Dec 2026). Phase 2 built same day (event-driven watcher, exclusion list, debug window, sit-up on distraction, fullscreen hide, pause/nap stops watcher; build clean, matcher 12/12 harness checks) — awaiting user test across browsers. Repo: `~/workspace/pawse`.
 **Platform for v1:** Windows 10/11, 64-bit
 
 ---

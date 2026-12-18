@@ -9,13 +9,15 @@ is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ![Pawse desktop mockup](docs/pawse-desktop-mockup.webp)
 
-## Status: Phase 1 — the dog exists
+## Status: Phase 2 — the watcher
 
 - [x] Transparent overlay, click-through everywhere except the dog
 - [x] Pixel dog wanders along the bottom of the screen
 - [x] Drag the dog anywhere (he falls back to his lane), click to nap/wake
 - [x] System-tray icon: Pause / Resume / Quit
-- [ ] Phase 2: watcher (foreground app + window title, local only)
+- [x] Phase 2: watcher (foreground app + window title, local only), exclusion list,
+      debug window (tray → Watcher debug…), dog sits up on distractions,
+      hides during fullscreen non-browser apps, pause/nap stops the watcher
 - [ ] Phase 3: focus rules, strict-mode warning + shrinking snoozes
 - [ ] Phase 4: tab slap across Chrome/Edge/Brave/Opera/Firefox
 - [ ] Phase 5: settings, duty hours, stats, installer
@@ -53,9 +55,11 @@ breaks budget on your machine.
 
 ## Privacy
 
-Phase 1 makes **zero network connections** and reads nothing about your
-other windows. Later phases read only the foreground app name + window
-title, match them locally against your own list, and discard them.
+Pawse makes **zero network connections**. The watcher reads only the
+foreground app name + window title, matches them locally against your own
+list, and discards them. Excluded apps (password managers by default)
+have their titles discarded immediately. Pausing or napping stops the
+watcher itself.
 No titles or URLs are ever logged or sent anywhere.
 
 ## Layout

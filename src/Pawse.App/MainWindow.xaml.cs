@@ -14,15 +14,29 @@ namespace Pawse.App;
 /// Phase 1: a transparent full-work-area overlay. The pixel dog wanders along
 /// the bottom, can be dragged, naps on click, and lives in the system tray.
 /// Clicks pass through everywhere except on the dog itself.
+/// Phase 2: the watcher reports the foreground app/title; the dog sits up
+/// attentively when a distraction is in front, hides during fullscreen
+/// non-browser apps, and a debug window shows exactly what is seen.
+/// Pausing or napping stops the watcher itself, not just the dog.
 /// </summary>
 public partial class MainWindow : Window
 {
     private const double DogWidth = 128;
 
+    private static readonly HashSet<string> BrowserProcesses =
+        new(StringComparer.OrdinalIgnoreCase)
+        { "chrome", "msedge", "brave", "opera", "opera_gx", "firefox", "vivaldi", "arc", "zen" };
+
     private readonly WanderBrain _brain = new();
+    private readonly WindowWatcher _watcher = new();
+    private readonly DistractionMatcher _matcher = new();
+    private DebugWindow? _debug;
+    private ForegroundWindow _foreground = ForegroundWindow.None;
+    private string? _distraction;
     private readonly Dictionary<DogState, BitmapImage> _sprites = new();
     private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _cursorTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private System.Windows.Forms.NotifyIcon? _tray;
@@ -53,13 +67,21 @@ public partial class MainWindow : Window
 
         _frameTimer.Tick += OnFrame;
         _cursorTimer.Tick += OnCursorPoll;
+        _pollTimer.Tick += (_, _) => _watcher.Poll();
+        _watcher.Changed += OnForegroundChanged;
         Loaded += (_, _) =>
         {
             _lastFrame = _clock.Elapsed;
             _frameTimer.Start();
             _cursorTimer.Start();
+            _pollTimer.Start();
+            UpdateWatcher();
         };
-        Closed += (_, _) => _tray?.Dispose();
+        Closed += (_, _) =>
+        {
+            _watcher.Dispose();
+            _tray?.Dispose();
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -134,7 +156,9 @@ public partial class MainWindow : Window
     {
         DogState state = _dragging
             ? DogState.Grabbed
-            : _paused ? DogState.Sleep : _brain.State;
+            : _paused ? DogState.Sleep
+            : _distraction is not null && !_brain.IsNapping ? DogState.Sit
+            : _brain.State;
 
         if (state != _shownState)
         {
@@ -230,6 +254,78 @@ public partial class MainWindow : Window
         if (!_dragMoved && !_paused)
         {
             _brain.ToggleNap(); // a plain click: nap / wake
+            UpdateWatcher();
+        }
+    }
+
+    /// <summary>Pause and nap both stop the watcher itself (design doc §6).</summary>
+    private void UpdateWatcher()
+    {
+        bool shouldWatch = !_paused && !_brain.IsNapping;
+        if (shouldWatch && !_watcher.IsRunning)
+        {
+            _watcher.Start();
+        }
+        else if (!shouldWatch && _watcher.IsRunning)
+        {
+            _watcher.Stop();
+            _distraction = null;
+            Dog.Visibility = Visibility.Visible;
+            _debug?.ShowStatus("Watcher OFF (paused or napping). Pawse sees nothing.",
+                "watcher stopped");
+        }
+    }
+
+    private void OnForegroundChanged(ForegroundWindow window)
+    {
+        _foreground = window;
+
+        bool excluded = Exclusions.IsExcluded(window.ProcessName);
+        // Excluded app: title is discarded, never matched or shown.
+        _distraction = excluded ? null : _matcher.Match(window.Title);
+
+        bool hideForFullscreen = window.IsFullscreen
+            && !BrowserProcesses.Contains(window.ProcessName)
+            && !string.Equals(window.ProcessName, "explorer", StringComparison.OrdinalIgnoreCase);
+        Dog.Visibility = hideForFullscreen ? Visibility.Collapsed : Visibility.Visible;
+
+        if (_debug is not null)
+        {
+            string status = excluded
+                ? $"App: {window.ProcessName}\nEXCLUDED — title discarded, not looked at."
+                : $"App: {window.ProcessName}{(window.IsFullscreen ? " (fullscreen)" : "")}\n" +
+                  $"Title: {window.Title}\n" +
+                  (_distraction is not null
+                      ? $"Classification: DISTRACTION ({_distraction}) — Phase 3 will start the strict timer here."
+                      : "Classification: clean.");
+            string log = excluded
+                ? $"{window.ProcessName} [excluded]"
+                : $"{window.ProcessName} | {window.Title}" +
+                  (_distraction is not null ? $"  => {_distraction}" : "");
+            _debug.ShowStatus(status, log);
+        }
+    }
+
+    private void ToggleDebugWindow()
+    {
+        if (_debug is null)
+        {
+            _debug = new DebugWindow();
+            _debug.Closed += (_, _) => _debug = null;
+            _debug.Show();
+            // Show the current state immediately.
+            if (_watcher.IsRunning)
+            {
+                OnForegroundChanged(_foreground);
+            }
+            else
+            {
+                _debug.ShowStatus("Watcher OFF (paused or napping). Pawse sees nothing.", "debug opened");
+            }
+        }
+        else
+        {
+            _debug.Close();
         }
     }
 
@@ -238,6 +334,8 @@ public partial class MainWindow : Window
         _pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(_pauseItem);
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Watcher debug…", null, (_, _) => ToggleDebugWindow()));
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
         {
             _tray?.Dispose();
@@ -256,6 +354,7 @@ public partial class MainWindow : Window
             _paused = false;
             _brain.Wake();
             UpdatePauseLabel();
+            UpdateWatcher();
         };
     }
 
@@ -263,6 +362,7 @@ public partial class MainWindow : Window
     {
         _paused = !_paused;
         UpdatePauseLabel();
+        UpdateWatcher();
     }
 
     private void UpdatePauseLabel()
