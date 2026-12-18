@@ -1,15 +1,21 @@
 # Pawse 🐾
 
-A pixel dog that lives on your Windows desktop — and, once the focus engine
-lands, slaps your distracting tabs closed.
+[![Build and test](https://github.com/asingh1192/Pawse/actions/workflows/build.yml/badge.svg)](https://github.com/asingh1192/Pawse/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/asingh1192/Pawse)](https://github.com/asingh1192/Pawse/releases/latest)
+
+A pixel dog that lives on your Windows desktop and slaps your distracting
+tabs closed. Meet Milo — rename him, set your own duration, guard your
+own sites, all from a paper-collage dashboard.
 
 **100% local. No account, no cloud, no AI judging your tabs.** Pause means
 pause. The full design, including the privacy rules and performance budget,
 is in [docs/DESIGN.md](docs/DESIGN.md).
 
+![Pawse dashboard](docs/dashboard-mockup.webp)
+
 ![Pawse desktop mockup](docs/pawse-desktop-mockup.webp)
 
-## Status: Phase 5 — shippable (settings, duty hours, stats, installer, CI)
+## Status: v0.6 — dashboard, custom duration & sites, Milo
 
 - [x] Transparent overlay, click-through everywhere except the dog
 - [x] Pixel dog wanders along the bottom of the screen
