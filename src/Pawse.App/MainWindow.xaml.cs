@@ -21,8 +21,10 @@ namespace Pawse.App;
 /// Phase 3: the focus engine runs the strict timer — patience countdown,
 /// 3-second warning in the rearing warn pose, grab-to-snooze with shrinking
 /// snoozes, "not a drift" whitelist. The slap pose shows at the end;
-/// actually closing the tab is Phase 4. The dog does not move while a
-/// distraction is being judged (no sliding sitting dog).
+/// Phase 4: on warning the dog runs to the tab's close button (found via
+/// UI Automation), rears up, and slaps it closed — aborting safely if the
+/// button cannot be found or the tab changed. The dog does not move while
+/// a distraction is being judged, except that deliberate run.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -40,6 +42,13 @@ public partial class MainWindow : Window
     private DebugWindow? _debug;
     private ForegroundWindow _foreground = ForegroundWindow.None;
     private string? _distraction;
+    private Point? _slapTarget;      // close-button centre, in overlay DIPs
+    private string? _slapTargetTab;
+    private double _renderX;         // where the dog is drawn (brain X, or run position)
+    private bool _renderXSet;
+    private FocusPhase _lastPhase = FocusPhase.Clean;
+    private string? _bubbleOverride;
+    private DateTime _bubbleOverrideUntil;
     private readonly Dictionary<DogState, BitmapImage> _sprites = new();
     private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _cursorTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
@@ -66,8 +75,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _focus = new FocusEngine(new FocusSettings { PatienceSeconds = _settings.PatienceSeconds });
         _focus.LoadWhitelist(_settings.Whitelist);
-        _focus.SlapDue += name => _debug?.ShowStatus(
-            $"SLAP due for {name} — Phase 4 will close this tab.", $"slap due: {name}");
+        _focus.SlapDue += OnSlapDue;
         LoadSprites();
         FitToWorkArea();
         BuildTrayIcon();
@@ -140,15 +148,48 @@ public partial class MainWindow : Window
             _focus.Update(dt);
         }
 
+        if (_focus.Phase != _lastPhase)
+        {
+            if (_focus.Phase == FocusPhase.Warning)
+            {
+                LocateTabCloseAsync();
+            }
+            if (_focus.Phase == FocusPhase.Clean)
+            {
+                _slapTarget = null;
+                if (_renderXSet)
+                {
+                    _brain.PlaceAt(_renderX); // wander from wherever he ended up
+                    _renderXSet = false;
+                }
+            }
+            _lastPhase = _focus.Phase;
+        }
+
+        if (!_renderXSet)
+        {
+            _renderX = _brain.X;
+        }
+
         if (!_paused && !_dragging)
         {
             // While a distraction is being judged the dog stays put:
             // sitting/warning poses must never slide across the screen.
+            // The one deliberate exception is the Phase 4 run to the tab.
             if (_focus.Phase == FocusPhase.Clean)
             {
                 _brain.Update(dt);
+                _renderX = _brain.X;
+                FallBackToLane(dt);
             }
-            FallBackToLane(dt);
+            else if (_focus.Phase == FocusPhase.Warning && _slapTarget is not null && !_dragging)
+            {
+                RunTowardSlapTarget(dt);
+            }
+            else if (_focus.Phase == FocusPhase.Slapped)
+            {
+                FallBackToLane(dt);
+            }
         }
 
         Render(now.TotalSeconds);
@@ -181,6 +222,8 @@ public partial class MainWindow : Window
             : _brain.IsNapping ? DogState.Sleep
             : _focus.Phase switch
             {
+                FocusPhase.Warning when _slapTarget is not null && DistanceToSlapTarget() > 40
+                    => DogState.Run,
                 FocusPhase.Warning => DogState.Warn,
                 FocusPhase.Slapped => DogState.Slap,
                 FocusPhase.Watching or FocusPhase.Snoozed => DogState.Sit,
@@ -205,16 +248,19 @@ public partial class MainWindow : Window
             ? Math.Abs(Math.Sin(timeSeconds * 9)) * 4
             : 0;
 
-        Canvas.SetLeft(Dog, _brain.X);
+        Canvas.SetLeft(Dog, _renderX);
         Canvas.SetTop(Dog, _dogY - bob);
         RenderBubble();
         DogFlip.CenterX = DogWidth / 2;
-        DogFlip.ScaleX = _brain.Direction;
+        DogFlip.ScaleX = _focus.Phase == FocusPhase.Warning && _slapTarget is not null
+            ? Math.Sign(_slapTarget.Value.X - (_renderX + DogWidth / 2)) is var sign && sign != 0 ? sign : 1
+            : _brain.Direction;
     }
 
     private void RenderBubble()
     {
-        string? text = (_paused || _brain.IsNapping) ? null : _focus.Phase switch
+        string? text = DateTime.Now < _bubbleOverrideUntil ? _bubbleOverride
+            : (_paused || _brain.IsNapping) ? null : _focus.Phase switch
         {
             FocusPhase.Watching =>
                 $"{_focus.CurrentDistraction} · {Math.Ceiling(_focus.SecondsLeft):0}s",
@@ -223,7 +269,7 @@ public partial class MainWindow : Window
             FocusPhase.Warning => "No snoozes left!",
             FocusPhase.Snoozed =>
                 $"{Math.Ceiling(_focus.SecondsLeft):0}s · {_focus.SnoozesLeft} snooze{(_focus.SnoozesLeft == 1 ? "" : "s")} left",
-            FocusPhase.Slapped => "SLAP! (tab closes in Phase 4)",
+            FocusPhase.Slapped => "SLAP!",
             _ => null,
         };
 
@@ -236,7 +282,7 @@ public partial class MainWindow : Window
         BubbleText.Text = text;
         Bubble.Visibility = Visibility.Visible;
         Bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double x = Math.Clamp(_brain.X + DogWidth / 2 - Bubble.DesiredSize.Width / 2,
+        double x = Math.Clamp(_renderX + DogWidth / 2 - Bubble.DesiredSize.Width / 2,
             0, Math.Max(0, Width - Bubble.DesiredSize.Width));
         double y = Math.Max(0, _dogY - Bubble.DesiredSize.Height - 8);
         Canvas.SetLeft(Bubble, x);
@@ -263,7 +309,7 @@ public partial class MainWindow : Window
         double y = cursorY / scale;
 
         bool overDog =
-            x >= Left + _brain.X && x <= Left + _brain.X + DogWidth &&
+            x >= Left + _renderX && x <= Left + _renderX + DogWidth &&
             y >= Top + _dogY && y <= Top + _dogY + _dogHeight;
 
         OverlayWindow.SetClickThrough(_hwnd, clickThrough: !overDog);
@@ -273,10 +319,11 @@ public partial class MainWindow : Window
     {
         // Grabbing during the warning buys a (shrinking) snooze.
         _focus.GrabDog();
+        _brain.BeginHold(); // freeze brain + facing: no left/right fidget while dragged
         _dragging = true;
         _dragMoved = false;
         _dragStart = e.GetPosition(this);
-        _dragOffsetX = _dragStart.X - _brain.X;
+        _dragOffsetX = _dragStart.X - _renderX;
         _dragOffsetY = _dragStart.Y - _dogY;
         Dog.CaptureMouse();
     }
@@ -297,6 +344,8 @@ public partial class MainWindow : Window
         if (_dragMoved)
         {
             _brain.PlaceAt(pos.X - _dragOffsetX);
+            _renderX = _brain.X;
+            _renderXSet = true;
             _dogY = Math.Clamp(pos.Y - _dragOffsetY, 0, Math.Max(0, Height - _dogHeight));
             _fallVelocity = 0;
         }
@@ -311,6 +360,7 @@ public partial class MainWindow : Window
 
         _dragging = false;
         Dog.ReleaseMouseCapture();
+        _brain.EndHold();
 
         if (!_dragMoved && !_paused)
         {
@@ -392,6 +442,106 @@ public partial class MainWindow : Window
         }
     }
 
+    private double DistanceToSlapTarget()
+    {
+        if (_slapTarget is null)
+        {
+            return 0;
+        }
+
+        double dx = _slapTarget.Value.X - (_renderX + DogWidth * 0.75);
+        double dy = _slapTarget.Value.Y - (_dogY + _dogHeight * 0.25);
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private void RunTowardSlapTarget(double dt)
+    {
+        if (_slapTarget is null)
+        {
+            return;
+        }
+
+        _renderXSet = true;
+        double targetX = _slapTarget.Value.X - DogWidth * 0.75;
+        double targetY = Math.Max(0, _slapTarget.Value.Y - _dogHeight * 0.25);
+        double dx = targetX - _renderX;
+        double dy = targetY - _dogY;
+        double distance = Math.Sqrt(dx * dx + dy * dy);
+        double step = 780 * dt; // run speed, px/s
+
+        if (distance <= step || distance < 2)
+        {
+            _renderX = targetX;
+            _dogY = targetY;
+            return;
+        }
+
+        _renderX += dx / distance * step;
+        _dogY += dy / distance * step;
+    }
+
+    /// <summary>During the warning, find the tab close button in the background
+    /// so the dog can run to it. Failure is fine: he warns in place and the
+    /// slap aborts safely.</summary>
+    private async void LocateTabCloseAsync()
+    {
+        _slapTarget = null;
+        _slapTargetTab = null;
+        IntPtr hwnd = _foreground.Handle;
+        if (hwnd == IntPtr.Zero || !BrowserProcesses.Contains(_foreground.ProcessName))
+        {
+            return;
+        }
+
+        TabCloseTarget? target = await Task.Run(() => TabCloser.FindCloseButton(hwnd));
+        if (target is null || _focus.Phase != FocusPhase.Warning)
+        {
+            _debug?.ShowStatus(
+                "Warning: tab close button not found — slap will abort safely.",
+                "close button not found");
+            return;
+        }
+
+        double scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+        _slapTarget = new Point(target.CenterX / scale - Left, target.CenterY / scale - Top);
+        _slapTargetTab = target.TabName;
+        _debug?.ShowStatus(
+            $"Warning: close button located for tab \"{target.TabName}\". Dog is running to it.",
+            $"close button at {target.CenterX:0},{target.CenterY:0}");
+    }
+
+    private async void OnSlapDue(string distraction)
+    {
+        IntPtr hwnd = _foreground.Handle;
+        string? expectedTab = _slapTargetTab;
+        bool closed = hwnd != IntPtr.Zero
+            && BrowserProcesses.Contains(_foreground.ProcessName)
+            && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd, expectedTab));
+
+        _bubbleOverride = closed
+            ? "SLAP! Ctrl+Shift+T brings it back"
+            : "Couldn't find the tab close — aborted";
+        _bubbleOverrideUntil = DateTime.Now.AddSeconds(2.5);
+        _debug?.ShowStatus(
+            closed
+                ? $"Slapped the {distraction} tab closed."
+                : $"Slap for {distraction} aborted: close button not found or tab changed.",
+            closed ? $"tab closed: {distraction}" : $"slap aborted: {distraction}");
+        _slapTarget = null;
+        _slapTargetTab = null;
+    }
+
+    private async void TestCloseCurrentTab()
+    {
+        IntPtr hwnd = _foreground.Handle;
+        bool closed = hwnd != IntPtr.Zero
+            && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd));
+        _bubbleOverride = closed
+            ? "Test slap worked! Ctrl+Shift+T restores"
+            : "Test: close button not found here";
+        _bubbleOverrideUntil = DateTime.Now.AddSeconds(2.5);
+    }
+
     private void BuildTrayIcon()
     {
         _pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
@@ -417,6 +567,8 @@ public partial class MainWindow : Window
             patienceMenu.DropDownItems.Add(item);
         }
         menu.Items.Add(patienceMenu);
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Test: close current tab", null, (_, _) => TestCloseCurrentTab()));
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
         {
             _tray?.Dispose();

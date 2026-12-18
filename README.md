@@ -9,7 +9,7 @@ is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ![Pawse desktop mockup](docs/pawse-desktop-mockup.webp)
 
-## Status: Phase 3 — the brain (strict timer, no tab closing yet)
+## Status: Phase 4 — the slap (dog runs to the tab and closes it)
 
 - [x] Transparent overlay, click-through everywhere except the dog
 - [x] Pixel dog wanders along the bottom of the screen

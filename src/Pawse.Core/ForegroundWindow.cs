@@ -7,7 +7,9 @@ namespace Pawse.Core;
 public sealed record ForegroundWindow(
     string ProcessName,
     string Title,
-    bool IsFullscreen = false)
+    bool IsFullscreen = false,
+    string WindowClass = "",
+    nint Handle = 0)
 {
     public static readonly ForegroundWindow None = new("", "");
 }

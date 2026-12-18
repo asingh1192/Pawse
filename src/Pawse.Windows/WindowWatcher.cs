@@ -43,6 +43,9 @@ public sealed class WindowWatcher : IDisposable
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder className, int maxCount);
+
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
 
@@ -124,6 +127,15 @@ public sealed class WindowWatcher : IDisposable
         }
 
         ForegroundWindow current = ReadForeground();
+
+        // Shell panels (Start, calendar, volume, search…) float over the
+        // current app without replacing it. Ignore them entirely: the last
+        // real window stays "current" and the focus timer keeps running.
+        if (ShellOverlays.IsIgnored(current.ProcessName, current.Title, current.WindowClass))
+        {
+            return;
+        }
+
         if (current != _last)
         {
             _last = current;
@@ -182,7 +194,9 @@ public sealed class WindowWatcher : IDisposable
             title = builder.ToString();
         }
 
-        return new ForegroundWindow(processName, title, IsFullscreen(hwnd));
+        var classBuilder = new StringBuilder(256);
+        GetClassName(hwnd, classBuilder, classBuilder.Capacity);
+        return new ForegroundWindow(processName, title, IsFullscreen(hwnd), classBuilder.ToString(), hwnd);
     }
 
     private static bool IsFullscreen(IntPtr hwnd)

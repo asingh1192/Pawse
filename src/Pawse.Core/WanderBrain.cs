@@ -28,6 +28,21 @@ public sealed class WanderBrain
 
     public bool IsNapping => State == DogState.Sleep;
 
+    /// <summary>True while the user is dragging the dog. Brain and facing freeze,
+    /// so the grabbed pose never fidgets left/right.</summary>
+    public bool IsHeld { get; private set; }
+
+    public void BeginHold() => IsHeld = true;
+
+    public void EndHold()
+    {
+        IsHeld = false;
+        if (!IsNapping)
+        {
+            PickNewTarget();
+        }
+    }
+
     /// <summary>Walk speed in pixels per second. Slow enough to be relaxing, not distracting.</summary>
     public double WalkSpeed { get; set; } = 55;
 
@@ -43,7 +58,7 @@ public sealed class WanderBrain
     public void PlaceAt(double x)
     {
         X = ClampToLane(x);
-        if (!IsNapping)
+        if (!IsNapping && !IsHeld)
         {
             PickNewTarget();
         }
@@ -73,7 +88,7 @@ public sealed class WanderBrain
     /// <summary>Advance time. Returns the state after the update.</summary>
     public DogState Update(double deltaSeconds)
     {
-        if (deltaSeconds <= 0 || IsNapping)
+        if (deltaSeconds <= 0 || IsNapping || IsHeld)
         {
             return State;
         }

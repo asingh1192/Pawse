@@ -2,7 +2,7 @@
 
 **Name:** Pawse *(“paw” + “pause” — confirmed by the user 17 Dec 2026; trademark/domain check still TO VERIFY before any public/business launch)*
 **Version:** 0.4 — 17 December 2026 (name + purpose confirmed; all design questions answered)
-**Status:** Phases 1-2 confirmed working on the user's Windows PC. Phase 3 built 18 Dec 2026 (strict focus engine, stationary sit/warn, new rearing warn pose with red exclamation, countdown bubble, grab-to-snooze 70/30/10, whitelist persisted locally, tray patience picker; build clean, focus logic 18/18 harness checks) — awaiting user test; slap pose shows but tab closing is Phase 4. Repo: `~/workspace/pawse`.
+**Status:** Phases 1-3 in use on the user's Windows PC. Phase 4 built 18 Dec 2026 (UI Automation tab close: dog runs to the close button during the warning, aborts if missing/tab changed; tray test-close item; shell-flyout ignore so Start/calendar/volume never reset the timer, timer keeps running; drag-fidget fix; build clean, logic 12/12 harness checks) — awaiting user test across browsers. Repo: `~/workspace/pawse`.
 **Platform for v1:** Windows 10/11, 64-bit
 
 ---

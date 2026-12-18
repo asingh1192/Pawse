@@ -48,6 +48,7 @@ public sealed class FocusEngine
 
     public FocusPhase Phase { get; private set; } = FocusPhase.Clean;
     public string? CurrentDistraction { get; private set; }
+    public string? CurrentTitle => _currentTitle;
     public double SecondsLeft => Math.Max(0, _secondsLeft);
     public int SnoozesUsed { get; private set; }
     public int SnoozesLeft => Math.Max(0, _settings.SnoozeSeconds.Count - SnoozesUsed);
