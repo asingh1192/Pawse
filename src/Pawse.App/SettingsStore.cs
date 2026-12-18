@@ -18,6 +18,11 @@ public sealed class SettingsStore
     public int DutyStartHour { get; set; } = 9;
     public int DutyEndHour { get; set; } = 18;
     public bool StartWithWindows { get; set; }
+    public List<string> CustomDistractions { get; set; } = [];
+    public double WarningSeconds { get; set; } = 3;
+    public string SnoozePreset { get; set; } = "strict"; // strict | gentle
+    public bool HasSeenWelcome { get; set; }
+    public string DogName { get; set; } = "Milo";
 
     // Daily stats: counts only, reset when the date changes.
     public string StatsDate { get; set; } = "";

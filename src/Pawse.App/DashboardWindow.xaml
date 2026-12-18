@@ -1,0 +1,218 @@
+<Window x:Class="Pawse.App.DashboardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pawse — your focus dog"
+        Width="860" Height="640"
+        WindowStartupLocation="CenterScreen"
+        Background="#F2E8D5">
+    <Window.Resources>
+        <Style x:Key="PaperCard" TargetType="Border">
+            <Setter Property="Background" Value="#FAF3E3" />
+            <Setter Property="BorderBrush" Value="#1B1512" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#1B1512" Opacity="0.25" BlurRadius="0"
+                                      ShadowDepth="5" Direction="315" />
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Headline" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Georgia" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#1B1512" />
+        </Style>
+        <Style x:Key="Marker" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Print, Comic Sans MS, Georgia" />
+            <Setter Property="Foreground" Value="#E04A2A" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style x:Key="StickerButton" TargetType="Button">
+            <Setter Property="Background" Value="#E04A2A" />
+            <Setter Property="Foreground" Value="#FAF3E3" />
+            <Setter Property="BorderBrush" Value="#1B1512" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="FontFamily" Value="Georgia" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Padding" Value="16,7" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style x:Key="PoolButton" TargetType="Button" BasedOn="{StaticResource StickerButton}">
+            <Setter Property="Background" Value="#2E7FA4" />
+        </Style>
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="26">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Stickers row -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right"
+                        Margin="0,-8,6,0">
+                <Border Background="#2E7FA4" Opacity="0.75" Width="92" Height="22"
+                        RenderTransformOrigin="0.5,0.5" Margin="0,0,14,0">
+                    <Border.RenderTransform><RotateTransform Angle="-4" /></Border.RenderTransform>
+                </Border>
+                <Border Background="#E04A2A" Opacity="0.75" Width="92" Height="22"
+                        RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform><RotateTransform Angle="3" /></Border.RenderTransform>
+                </Border>
+            </StackPanel>
+
+            <!-- Header collage -->
+            <Grid Grid.Row="0" Margin="0,16,0,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="PAWSE" Style="{StaticResource Headline}" FontSize="52" />
+                    <TextBlock Text="your tiny focus dog — cut, paste, concentrate!"
+                               Style="{StaticResource Marker}" FontSize="17"
+                               RenderTransformOrigin="0.5,0.5">
+                        <TextBlock.RenderTransform>
+                            <RotateTransform Angle="-1.5" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                    <TextBlock x:Name="StatusText" Margin="0,10,0,0" FontSize="15"
+                               FontFamily="Georgia" Foreground="#1B1512" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="PauseButton" Content="Pause the dog"
+                                Style="{StaticResource StickerButton}" Margin="0,0,10,0" />
+                        <Button x:Name="TestSlapButton" Content="Test the slap"
+                                Style="{StaticResource PoolButton}" />
+                    </StackPanel>
+                </StackPanel>
+                <Border Grid.Column="1" Style="{StaticResource PaperCard}" Width="210"
+                        RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform>
+                        <RotateTransform Angle="2" />
+                    </Border.RenderTransform>
+                    <StackPanel>
+                        <Image x:Name="DogImage" Height="120"
+                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <TextBlock x:Name="DogNameText" TextAlignment="Center"
+                                   Style="{StaticResource Marker}" FontSize="18" Margin="0,4,0,0" />
+                        <TextBlock x:Name="StatsText" TextAlignment="Center"
+                                   FontFamily="Georgia" FontSize="13" Margin="0,2,0,0" />
+                        <TextBlock Text="★ ♥ 🐾" TextAlignment="Center" FontSize="15"
+                                   Foreground="#E04A2A" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Timing + guard list -->
+            <Grid Grid.Row="1" Margin="0,0,0,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource PaperCard}"
+                        RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform>
+                        <RotateTransform Angle="-0.7" />
+                    </Border.RenderTransform>
+                    <StackPanel>
+                        <TextBlock Text="⏰ Timing" Style="{StaticResource Headline}" FontSize="21" />
+                        <TextBlock Text="Your dog's name:" Margin="0,10,0,4" FontFamily="Georgia" />
+                        <TextBox x:Name="DogNameBox" Width="170" FontSize="16"
+                                 HorizontalAlignment="Left"
+                                 Padding="6,3" BorderBrush="#1B1512" BorderThickness="2" />
+                        <TextBlock Text="Warn me after this long on a distraction:"
+                                   Margin="0,10,0,4" FontFamily="Georgia" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="PatienceBox" Width="80" FontSize="16"
+                                     Padding="6,3" BorderBrush="#1B1512" BorderThickness="2" />
+                            <TextBlock Text="seconds" VerticalAlignment="Center"
+                                       Margin="8,0,0,0" FontFamily="Georgia" />
+                        </StackPanel>
+                        <TextBlock Text="Warning countdown (grab-the-dog time):"
+                                   Margin="0,12,0,4" FontFamily="Georgia" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="WarningBox" Width="80" FontSize="16"
+                                     Padding="6,3" BorderBrush="#1B1512" BorderThickness="2" />
+                            <TextBlock Text="seconds" VerticalAlignment="Center"
+                                       Margin="8,0,0,0" FontFamily="Georgia" />
+                        </StackPanel>
+                        <TextBlock Text="Snoozes when you grab him:"
+                                   Margin="0,12,0,4" FontFamily="Georgia" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="SnoozeStrict" Content="Strict 70→30→10"
+                                         Margin="0,0,14,0" FontFamily="Georgia" />
+                            <RadioButton x:Name="SnoozeGentle" Content="Gentle 5m→2m→1m"
+                                         FontFamily="Georgia" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource PaperCard}"
+                        RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform>
+                        <RotateTransform Angle="0.7" />
+                    </Border.RenderTransform>
+                    <StackPanel>
+                        <TextBlock Text="✂ Guard list" Style="{StaticResource Headline}" FontSize="21" />
+                        <StackPanel x:Name="DistractionList" Margin="0,8,0,8" />
+                        <TextBlock Text="Add your own site (name in the tab title):"
+                                   FontFamily="Georgia" Margin="0,4,0,4" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="CustomSiteBox" Width="170" FontSize="15"
+                                     Padding="6,3" BorderBrush="#1B1512" BorderThickness="2" />
+                            <Button x:Name="AddSiteButton" Content="Add"
+                                    Style="{StaticResource PoolButton}" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <ListBox x:Name="CustomSiteList" Height="74" Margin="0,8,0,6"
+                                 BorderBrush="#1B1512" BorderThickness="2"
+                                 Background="#FFFDF6" FontFamily="Georgia" />
+                        <Button x:Name="RemoveSiteButton" Content="Remove selected"
+                                HorizontalAlignment="Left" Padding="10,3" FontFamily="Georgia" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Duty + whitelist + save -->
+            <Border Grid.Row="2" Style="{StaticResource PaperCard}">
+                <StackPanel>
+                    <TextBlock Text="🌙 Duty hours &amp; whitelist" Style="{StaticResource Headline}" FontSize="21" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <CheckBox x:Name="DutyEnabled" Content="Only guard during"
+                                  FontFamily="Georgia" VerticalAlignment="Center" />
+                        <ComboBox x:Name="DutyStart" Width="76" Margin="10,0,8,0" />
+                        <TextBlock Text="to" VerticalAlignment="Center" FontFamily="Georgia" />
+                        <ComboBox x:Name="DutyEnd" Width="76" Margin="8,0,18,0" />
+                        <CheckBox x:Name="StartWithWindows" Content="Start with Windows"
+                                  FontFamily="Georgia" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="Whitelisted pages (not a drift):"
+                               FontFamily="Georgia" Margin="0,14,0,4" />
+                    <ListBox x:Name="WhitelistBox" Height="64"
+                             BorderBrush="#1B1512" BorderThickness="2"
+                             Background="#FFFDF6" FontFamily="Georgia" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button x:Name="WhitelistCurrentButton" Content="Whitelist current page"
+                                Style="{StaticResource PoolButton}" Margin="0,0,10,0" />
+                        <Button x:Name="RemoveWhitelistButton" Content="Remove selected"
+                                Padding="10,3" FontFamily="Georgia" />
+                        <TextBlock Text="100% local — no account, no cloud, no tracking. Ever."
+                                   Style="{StaticResource Marker}" FontSize="13"
+                                   Margin="18,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                        <Button x:Name="CloseButton" Content="Close" Padding="16,7"
+                                FontFamily="Georgia" Margin="0,0,10,0" />
+                        <Button x:Name="SaveButton" Content="Save &amp; guard!"
+                                Style="{StaticResource StickerButton}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</Window>

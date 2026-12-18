@@ -22,8 +22,8 @@ is in [docs/DESIGN.md](docs/DESIGN.md).
       countdown bubble, "not a drift" whitelist (saved locally),
       tray patience picker (10s test / 60s strict / 5 min gentle).
       Dog is stationary while judging; warn pose is a distinct rearing pose.
-- [x] Phase 4: tab slap across Chrome/Edge/Brave/Opera/Firefox
-- [x] Phase 5: settings, duty hours, stats, installer
+- [ ] Phase 4: tab slap across Chrome/Edge/Brave/Opera/Firefox
+- [ ] Phase 5: settings, duty hours, stats, installer
 
 Default distractions (Phase 3+): Instagram, Twitter/X, YouTube, Netflix,
 Prime Video. Strict mode: 60s patience, 3s warning, snoozes shrink

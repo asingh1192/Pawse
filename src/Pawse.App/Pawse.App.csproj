@@ -13,6 +13,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>Assets\pawse.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms/Drawing types are used fully-qualified (tray icon only);
@@ -26,5 +27,6 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\*.png" />
+    <Resource Include="Assets\pawse.ico" />
   </ItemGroup>
 </Project>

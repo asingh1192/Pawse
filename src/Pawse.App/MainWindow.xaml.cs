@@ -77,7 +77,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         RebuildMatcher();
-        _focus = new FocusEngine(new FocusSettings { PatienceSeconds = _settings.PatienceSeconds });
+        _focus = new FocusEngine(CurrentFocusSettings());
         _focus.LoadWhitelist(_settings.Whitelist);
         _focus.SlapDue += OnSlapDue;
         LoadSprites();
@@ -99,6 +99,10 @@ public partial class MainWindow : Window
             _cursorTimer.Start();
             _pollTimer.Start();
             UpdateWatcher();
+            if (!_settings.HasSeenWelcome)
+            {
+                OpenDashboard();
+            }
         };
         Closed += (_, _) =>
         {
@@ -393,15 +397,28 @@ public partial class MainWindow : Window
 
     private void RebuildMatcher()
     {
-        _matcher = new DistractionMatcher(DistractionMatcher.DefaultRules
+        var rules = DistractionMatcher.DefaultRules
             .Where(rule => _settings.EnabledDistractions.Contains(rule.Name))
-            .ToList());
+            .ToList();
+        rules.AddRange(_settings.CustomDistractions
+            .Where(site => site.Trim().Length >= 2)
+            .Select(site => new DistractionMatcher.Rule(site.Trim(), [site.Trim()])));
+        _matcher = new DistractionMatcher(rules);
     }
+
+    private FocusSettings CurrentFocusSettings() => new()
+    {
+        PatienceSeconds = _settings.PatienceSeconds,
+        WarningSeconds = _settings.WarningSeconds,
+        SnoozeSeconds = _settings.SnoozePreset == "gentle"
+            ? [300, 120, 60]
+            : [70, 30, 10],
+    };
 
     private void ApplySettings()
     {
         RebuildMatcher();
-        _focus = new FocusEngine(new FocusSettings { PatienceSeconds = _settings.PatienceSeconds });
+        _focus = new FocusEngine(CurrentFocusSettings());
         _focus.LoadWhitelist(_settings.Whitelist);
         _focus.SlapDue += OnSlapDue;
         ApplyStartWithWindows();
@@ -435,14 +452,33 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenSettings()
-    {
-        var window = new SettingsWindow(_settings);
-        if (window.ShowDialog() == true)
+    private DashboardWindow? _dashboard;
+
+    private string StatusText() =>
+        _paused ? $"{_settings.DogName} is paused. Watcher is off — your tabs are safe from him."
+        : OffDuty ? "Off duty right now. He'll guard again during duty hours."
+        : _brain.IsNapping ? $"{_settings.DogName} is napping. Click him to wake him up."
+        : _focus.Phase switch
         {
-            ApplySettings();
+            FocusPhase.Watching => $"Watching {_focus.CurrentDistraction}… {_focus.SecondsLeft:0}s of patience left.",
+            FocusPhase.Warning => "Warning! Grab him to snooze, or the tab gets slapped.",
+            FocusPhase.Snoozed => $"Snoozed. {_focus.SecondsLeft:0}s left, {_focus.SnoozesLeft} snoozes remaining.",
+            _ => $"{_settings.DogName} is on duty! Guarding happily.",
+        };
+
+    private void OpenDashboard()
+    {
+        if (_dashboard is { IsVisible: true })
+        {
+            _dashboard.Activate();
+            return;
         }
+        _dashboard = new DashboardWindow(
+            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, StatusText, WhitelistCurrent);
+        _dashboard.Show();
     }
+
+    private void OpenSettings() => OpenDashboard();
 
     private void UpdateWatcher()
     {
@@ -778,35 +814,14 @@ public partial class MainWindow : Window
 
     private void BuildTrayIcon()
     {
+        // Simple tray (user's call, v0.6): the dashboard is the control
+        // room now, so the tray keeps only the essentials.
         _pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause", null, (_, _) => TogglePause());
         var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Open dashboard", null, (_, _) => OpenDashboard()));
         menu.Items.Add(_pauseItem);
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
-            "Watcher debug…", null, (_, _) => ToggleDebugWindow()));
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
-            "Not a drift (whitelist current page)", null, (_, _) => WhitelistCurrent()));
-        var patienceMenu = new System.Windows.Forms.ToolStripMenuItem("Patience");
-        foreach ((string label, double seconds) in new[]
-                 { ("10s (test mode)", 10.0), ("60s (strict default)", 60.0), ("5 min (gentle)", 300.0) })
-        {
-            var item = new System.Windows.Forms.ToolStripMenuItem(label, null, (_, _) =>
-            {
-                _settings.PatienceSeconds = seconds;
-                _settings.Save();
-                _focus = new FocusEngine(new FocusSettings { PatienceSeconds = seconds });
-                _focus.LoadWhitelist(_settings.Whitelist);
-                _focus.OnForeground(_distraction, _foreground.Title);
-            })
-            { Checked = Math.Abs(_settings.PatienceSeconds - seconds) < 0.1 };
-            patienceMenu.DropDownItems.Add(item);
-        }
-        menu.Items.Add(patienceMenu);
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
-            "Test: close current tab", null, (_, _) => TestCloseCurrentTab()));
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
-            "Diagnose tab close…", null, (_, _) => DiagnoseTabClose()));
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
-            "Settings…", null, (_, _) => OpenSettings()));
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
         {
             _tray?.Dispose();
@@ -820,13 +835,7 @@ public partial class MainWindow : Window
             Visible = true,
             ContextMenuStrip = menu,
         };
-        _tray.DoubleClick += (_, _) =>
-        {
-            _paused = false;
-            _brain.Wake();
-            UpdatePauseLabel();
-            UpdateWatcher();
-        };
+        _tray.DoubleClick += (_, _) => OpenDashboard();
     }
 
     private void WhitelistCurrent()
@@ -856,9 +865,8 @@ public partial class MainWindow : Window
 
     private static System.Drawing.Icon LoadTrayIcon()
     {
-        var uri = new Uri("pack://application:,,,/Assets/idle.png");
+        var uri = new Uri("pack://application:,,,/Assets/pawse.ico");
         using var stream = Application.GetResourceStream(uri)!.Stream;
-        using var bitmap = new System.Drawing.Bitmap(stream);
-        return System.Drawing.Icon.FromHandle(bitmap.GetHicon());
+        return new System.Drawing.Icon(stream);
     }
 }
