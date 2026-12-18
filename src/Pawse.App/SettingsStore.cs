@@ -4,14 +4,55 @@ using System.Text.Json;
 namespace Pawse.App;
 
 /// <summary>
-/// Local settings in %AppData%\Pawse\settings.json. Phase 3 stores the
-/// whitelist and the patience choice; Phase 5 grows this into full settings.
+/// Local settings in %AppData%\Pawse\settings.json.
 /// No titles are stored except whitelist entries the user explicitly approved.
+/// Stats are counts only, never sites.
 /// </summary>
 public sealed class SettingsStore
 {
     public List<string> Whitelist { get; set; } = [];
     public double PatienceSeconds { get; set; } = 60;
+    public List<string> EnabledDistractions { get; set; } =
+        ["Instagram", "Twitter/X", "YouTube", "Netflix", "Prime Video"];
+    public bool DutyHoursEnabled { get; set; }
+    public int DutyStartHour { get; set; } = 9;
+    public int DutyEndHour { get; set; } = 18;
+    public bool StartWithWindows { get; set; }
+
+    // Daily stats: counts only, reset when the date changes.
+    public string StatsDate { get; set; } = "";
+    public int StatsWarnings { get; set; }
+    public int StatsSnoozes { get; set; }
+    public int StatsSlaps { get; set; }
+
+    public void BumpStat(string kind)
+    {
+        string today = DateTime.Now.ToString("yyyy-MM-dd");
+        if (StatsDate != today)
+        {
+            StatsDate = today;
+            StatsWarnings = StatsSnoozes = StatsSlaps = 0;
+        }
+        switch (kind)
+        {
+            case "warning": StatsWarnings++; break;
+            case "snooze": StatsSnoozes++; break;
+            case "slap": StatsSlaps++; break;
+        }
+        Save();
+    }
+
+    public bool IsOnDuty(DateTime now)
+    {
+        if (!DutyHoursEnabled)
+        {
+            return true;
+        }
+        int hour = now.Hour;
+        return DutyStartHour <= DutyEndHour
+            ? hour >= DutyStartHour && hour < DutyEndHour
+            : hour >= DutyStartHour || hour < DutyEndHour; // overnight shift
+    }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

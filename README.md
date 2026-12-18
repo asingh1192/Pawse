@@ -9,7 +9,7 @@ is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ![Pawse desktop mockup](docs/pawse-desktop-mockup.webp)
 
-## Status: Phase 4 — the slap (dog runs to the tab and closes it)
+## Status: Phase 5 — shippable (settings, duty hours, stats, installer, CI)
 
 - [x] Transparent overlay, click-through everywhere except the dog
 - [x] Pixel dog wanders along the bottom of the screen
@@ -85,3 +85,27 @@ dotnet test
 
 To be decided before public release (see design doc §3). All rights
 reserved until then.
+
+
+## Install
+
+Download `Pawse-win-x64.zip` from the latest GitHub Release, unzip, run
+`Pawse.exe`. No admin rights, no account. Windows SmartScreen may warn
+because the build is unsigned: **More info → Run anyway**. Pawse lives in
+the system tray; right-click the tray icon for settings, pause, and quit.
+Click the dog to nap (watcher fully off), drag him to move him, grab him
+during a warning to snooze.
+
+## Privacy claims, tied to code
+
+| Claim | Where to check |
+|---|---|
+| No network use at all | No HTTP/socket code anywhere in `src/` — search it |
+| Only foreground app name + window title are read | `src/Pawse.Windows/WindowWatcher.cs` |
+| Titles are matched locally and discarded, never stored | `DistractionMatcher`, `FocusEngine` |
+| Password managers: title discarded unread | `src/Pawse.Core/Exclusions.cs` + tests |
+| Pause/nap/off-duty stops the watcher itself | `MainWindow.UpdateWatcher` |
+| Shell flyouts never reset the timer | `src/Pawse.Core/ShellOverlays.cs` + tests |
+| Slap only presses the selected tab's real close button, else aborts | `src/Pawse.Windows/TabCloser.cs` |
+| Stats are counts only, never sites | `SettingsStore.BumpStat` |
+| Only stored titles are whitelist entries you approved | `%AppData%\Pawse\settings.json` |

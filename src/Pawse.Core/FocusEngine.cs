@@ -183,6 +183,19 @@ public sealed class FocusEngine
         return true;
     }
 
+    /// <summary>Forget any paused drift without touching snooze count.
+    /// Used when a safety recheck proves the countdown was running on a
+    /// stale title: the user must not resume into an instant warning.</summary>
+    public void ClearPausedDrift()
+    {
+        _pausedPhase = null;
+        if (Phase != FocusPhase.Clean)
+        {
+            Phase = FocusPhase.Clean;
+            CurrentDistraction = null;
+        }
+    }
+
     /// <summary>Pause/nap: forget the current drift. Snooze count is kept,
     /// so pausing cannot be used to farm fresh snoozes.</summary>
     public void Reset()

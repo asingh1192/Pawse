@@ -36,7 +36,7 @@ public partial class MainWindow : Window
 
     private readonly WanderBrain _brain = new();
     private readonly WindowWatcher _watcher = new();
-    private readonly DistractionMatcher _matcher = new();
+    private DistractionMatcher _matcher = new();
     private readonly SettingsStore _settings = SettingsStore.Load();
     private FocusEngine _focus = null!; // created in constructor from settings
     private DebugWindow? _debug;
@@ -49,10 +49,13 @@ public partial class MainWindow : Window
     private FocusPhase _lastPhase = FocusPhase.Clean;
     private string? _bubbleOverride;
     private DateTime _bubbleOverrideUntil;
+    private DateTime _lastDriftVerify = DateTime.MinValue;
+    private DateTime _ignoredSince = DateTime.MaxValue;
+    private bool _wasOffDuty;
     private readonly Dictionary<DogState, BitmapImage> _sprites = new();
     private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _cursorTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
-    private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private System.Windows.Forms.NotifyIcon? _tray;
@@ -73,6 +76,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RebuildMatcher();
         _focus = new FocusEngine(new FocusSettings { PatienceSeconds = _settings.PatienceSeconds });
         _focus.LoadWhitelist(_settings.Whitelist);
         _focus.SlapDue += OnSlapDue;
@@ -148,10 +152,19 @@ public partial class MainWindow : Window
             _focus.Update(dt);
         }
 
+        if (OffDuty != _wasOffDuty)
+        {
+            _wasOffDuty = OffDuty;
+            UpdateWatcher();
+        }
+
+        VerifyDriftStillReal();
+
         if (_focus.Phase != _lastPhase)
         {
             if (_focus.Phase == FocusPhase.Warning)
             {
+                _settings.BumpStat("warning");
                 LocateTabCloseAsync();
             }
             if (_focus.Phase == FocusPhase.Clean)
@@ -221,7 +234,7 @@ public partial class MainWindow : Window
     {
         DogState state = _dragging
             ? DogState.Grabbed
-            : _paused ? DogState.Sleep
+            : _paused || OffDuty ? DogState.Sleep
             : _brain.IsNapping ? DogState.Sleep
             : _focus.Phase switch
             {
@@ -321,7 +334,10 @@ public partial class MainWindow : Window
     private void OnDogMouseDown(object sender, MouseButtonEventArgs e)
     {
         // Grabbing during the warning buys a (shrinking) snooze.
-        _focus.GrabDog();
+        if (_focus.GrabDog())
+        {
+            _settings.BumpStat("snooze");
+        }
         _brain.BeginHold(); // freeze brain + facing: no left/right fidget while dragged
         _dragging = true;
         _dragMoved = false;
@@ -373,9 +389,64 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Pause and nap both stop the watcher itself (design doc §6).</summary>
+    private bool OffDuty => !_settings.IsOnDuty(DateTime.Now);
+
+    private void RebuildMatcher()
+    {
+        _matcher = new DistractionMatcher(DistractionMatcher.DefaultRules
+            .Where(rule => _settings.EnabledDistractions.Contains(rule.Name))
+            .ToList());
+    }
+
+    private void ApplySettings()
+    {
+        RebuildMatcher();
+        _focus = new FocusEngine(new FocusSettings { PatienceSeconds = _settings.PatienceSeconds });
+        _focus.LoadWhitelist(_settings.Whitelist);
+        _focus.SlapDue += OnSlapDue;
+        ApplyStartWithWindows();
+        UpdateWatcher();
+        _watcher.Invalidate();
+        _watcher.Poll();
+    }
+
+    private void ApplyStartWithWindows()
+    {
+        try
+        {
+            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser
+                .OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            if (_settings.StartWithWindows)
+            {
+                string exe = Environment.ProcessPath ?? "";
+                if (exe.Length > 0)
+                {
+                    key?.SetValue("Pawse", $"\"{exe}\"");
+                }
+            }
+            else
+            {
+                key?.DeleteValue("Pawse", throwOnMissingValue: false);
+            }
+        }
+        catch (Exception)
+        {
+            // Registry is best-effort; never crash the dog over autostart.
+        }
+    }
+
+    private void OpenSettings()
+    {
+        var window = new SettingsWindow(_settings);
+        if (window.ShowDialog() == true)
+        {
+            ApplySettings();
+        }
+    }
+
     private void UpdateWatcher()
     {
-        bool shouldWatch = !_paused && !_brain.IsNapping;
+        bool shouldWatch = !_paused && !_brain.IsNapping && !OffDuty;
         if (shouldWatch && !_watcher.IsRunning)
         {
             _watcher.Start();
@@ -483,13 +554,124 @@ public partial class MainWindow : Window
         _dogY += dy / distance * step;
     }
 
+    /// <summary>While a drift is active, re-verify twice a second that a
+    /// distraction really is in front. Event hooks can miss transitions when
+    /// windows close and focus jumps; this catches a ghost countdown within
+    /// half a second instead of letting it run to a warning. Shell flyouts
+    /// keep the timer running (user's rule), but an ignored window that
+    /// persists — our own overlay after a window closes, a stuck tray —
+    /// eventually pauses the drift rather than haunting it.</summary>
+    private void VerifyDriftStillReal()
+    {
+        if (_paused || _brain.IsNapping || _focus.Phase == FocusPhase.Clean
+            || (DateTime.Now - _lastDriftVerify).TotalMilliseconds < 500)
+        {
+            return;
+        }
+        _lastDriftVerify = DateTime.Now;
+
+        ForegroundWindow now = _watcher.CurrentSnapshotRaw();
+        if (string.IsNullOrWhiteSpace(now.ProcessName))
+        {
+            return; // transient; watcher empty-timeout handles persistence
+        }
+
+        if (ShellOverlays.IsIgnored(now.ProcessName, now.Title, now.WindowClass))
+        {
+            if (_ignoredSince == DateTime.MaxValue)
+            {
+                _ignoredSince = DateTime.Now;
+            }
+            double limit = now.ProcessName.Equals("Pawse", StringComparison.OrdinalIgnoreCase)
+                ? 3 : 15;
+            if ((DateTime.Now - _ignoredSince).TotalSeconds >= limit)
+            {
+                _ignoredSince = DateTime.MaxValue;
+                _distraction = null;
+                _focus.OnForeground(null, null);
+                _focus.ClearPausedDrift();
+                _debug?.ShowStatus(
+                    "Ignored window persisted; drift cleared instead of running on a stale title.",
+                    "ignored-window timeout");
+            }
+            return;
+        }
+
+        _ignoredSince = DateTime.MaxValue;
+        string? match = Exclusions.IsExcluded(now.ProcessName)
+            ? null
+            : _matcher.Match(now.Title);
+        if (match is null)
+        {
+            // Genuine clean window the events missed: pause the drift.
+            _foreground = now;
+            _distraction = null;
+            _focus.OnForeground(null, now.Title);
+        }
+        else
+        {
+            _foreground = now;
+            _distraction = match;
+        }
+    }
+
     /// <summary>During the warning, find the tab close button in the background
     /// so the dog can run to it. Failure is fine: he warns in place and the
     /// slap aborts safely.</summary>
+    /// <summary>Safety recheck with a fresh read: the foreground title must
+    /// still match a distraction right now. Guards against stale titles when
+    /// windows open/close and focus returns to a previous window.</summary>
+    private bool StillDistracted()
+    {
+        ForegroundWindow now = _watcher.CurrentSnapshotRaw();
+        if (string.IsNullOrWhiteSpace(now.ProcessName))
+        {
+            // No foreground window at all: we cannot prove a distraction is
+            // in front, so the slap must not happen.
+            _distraction = null;
+            _focus.OnForeground(null, null);
+            _focus.ClearPausedDrift();
+            _debug?.ShowStatus(
+                "Safety recheck: no foreground window. Timer paused, slap cancelled.",
+                "safety recheck: no foreground");
+            return false;
+        }
+
+        if (ShellOverlays.IsIgnored(now.ProcessName, now.Title, now.WindowClass))
+        {
+            return true; // shell flyout over the distraction: still drifting
+        }
+
+        string? match = Exclusions.IsExcluded(now.ProcessName)
+            ? null
+            : _matcher.Match(now.Title);
+        if (match is null)
+        {
+            _foreground = now;
+            _distraction = null;
+            _focus.OnForeground(null, now.Title);
+            _focus.ClearPausedDrift();
+            _debug?.ShowStatus(
+                $"Safety recheck: \"{now.Title}\" is not a distraction. Timer paused, slap cancelled.",
+                "safety recheck cancelled slap");
+            return false;
+        }
+
+        _foreground = now;
+        _distraction = match;
+        return true;
+    }
+
     private async void LocateTabCloseAsync()
     {
         _slapTarget = null;
         _slapTargetTab = null;
+        if (!StillDistracted())
+        {
+            _bubbleOverride = "Not a distraction anymore — slap cancelled";
+            _bubbleOverrideUntil = DateTime.Now.AddSeconds(2.5);
+            return;
+        }
         IntPtr hwnd = _foreground.Handle;
         if (hwnd == IntPtr.Zero || !BrowserProcesses.Contains(_foreground.ProcessName))
         {
@@ -516,12 +698,24 @@ public partial class MainWindow : Window
 
     private async void OnSlapDue(string distraction)
     {
+        if (!StillDistracted())
+        {
+            _bubbleOverride = "Not a distraction anymore — slap cancelled";
+            _bubbleOverrideUntil = DateTime.Now.AddSeconds(2.5);
+            _slapTarget = null;
+            _slapTargetTab = null;
+            return;
+        }
         IntPtr hwnd = _foreground.Handle;
         string? expectedTab = _slapTargetTab;
         bool closed = hwnd != IntPtr.Zero
             && BrowserProcesses.Contains(_foreground.ProcessName)
             && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd, expectedTab, _foreground.Title));
 
+        if (closed)
+        {
+            _settings.BumpStat("slap");
+        }
         _bubbleOverride = closed
             ? "SLAP! Ctrl+Shift+T brings it back"
             : "Couldn't find the tab close — aborted";
@@ -533,6 +727,8 @@ public partial class MainWindow : Window
             closed ? $"tab closed: {distraction}" : $"slap aborted: {distraction}");
         _slapTarget = null;
         _slapTargetTab = null;
+        _watcher.Invalidate();
+        _watcher.Poll();
     }
 
     private async void TestCloseCurrentTab()
@@ -609,6 +805,8 @@ public partial class MainWindow : Window
             "Test: close current tab", null, (_, _) => TestCloseCurrentTab()));
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
             "Diagnose tab close…", null, (_, _) => DiagnoseTabClose()));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Settings…", null, (_, _) => OpenSettings()));
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
         {
             _tray?.Dispose();
