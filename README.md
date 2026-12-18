@@ -9,7 +9,7 @@ is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ![Pawse desktop mockup](docs/pawse-desktop-mockup.webp)
 
-## Status: Phase 2 — the watcher
+## Status: Phase 3 — the brain (strict timer, no tab closing yet)
 
 - [x] Transparent overlay, click-through everywhere except the dog
 - [x] Pixel dog wanders along the bottom of the screen
@@ -18,7 +18,10 @@ is in [docs/DESIGN.md](docs/DESIGN.md).
 - [x] Phase 2: watcher (foreground app + window title, local only), exclusion list,
       debug window (tray → Watcher debug…), dog sits up on distractions,
       hides during fullscreen non-browser apps, pause/nap stops the watcher
-- [ ] Phase 3: focus rules, strict-mode warning + shrinking snoozes
+- [x] Phase 3: focus rules, strict-mode warning + shrinking snoozes,
+      countdown bubble, "not a drift" whitelist (saved locally),
+      tray patience picker (10s test / 60s strict / 5 min gentle).
+      Dog is stationary while judging; warn pose is a distinct rearing pose.
 - [ ] Phase 4: tab slap across Chrome/Edge/Brave/Opera/Firefox
 - [ ] Phase 5: settings, duty hours, stats, installer
 

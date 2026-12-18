@@ -2,7 +2,7 @@
 
 **Name:** Pawse *(“paw” + “pause” — confirmed by the user 17 Dec 2026; trademark/domain check still TO VERIFY before any public/business launch)*
 **Version:** 0.4 — 17 December 2026 (name + purpose confirmed; all design questions answered)
-**Status:** Phase 1 confirmed working on the user's Windows PC (17 Dec 2026). Phase 2 built same day (event-driven watcher, exclusion list, debug window, sit-up on distraction, fullscreen hide, pause/nap stops watcher; build clean, matcher 12/12 harness checks) — awaiting user test across browsers. Repo: `~/workspace/pawse`.
+**Status:** Phases 1-2 confirmed working on the user's Windows PC. Phase 3 built 18 Dec 2026 (strict focus engine, stationary sit/warn, new rearing warn pose with red exclamation, countdown bubble, grab-to-snooze 70/30/10, whitelist persisted locally, tray patience picker; build clean, focus logic 18/18 harness checks) — awaiting user test; slap pose shows but tab closing is Phase 4. Repo: `~/workspace/pawse`.
 **Platform for v1:** Windows 10/11, 64-bit
 
 ---

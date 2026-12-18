@@ -20,5 +20,17 @@
                 <ScaleTransform x:Name="DogFlip" ScaleX="1" />
             </Image.RenderTransform>
         </Image>
+        <Border x:Name="Bubble"
+                Background="White"
+                BorderBrush="#5B3A1E"
+                BorderThickness="2"
+                CornerRadius="10"
+                Padding="10,4"
+                Visibility="Collapsed">
+            <TextBlock x:Name="BubbleText"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       Foreground="#3A2410" />
+        </Border>
     </Canvas>
 </Window>

@@ -18,6 +18,11 @@ namespace Pawse.App;
 /// attentively when a distraction is in front, hides during fullscreen
 /// non-browser apps, and a debug window shows exactly what is seen.
 /// Pausing or napping stops the watcher itself, not just the dog.
+/// Phase 3: the focus engine runs the strict timer — patience countdown,
+/// 3-second warning in the rearing warn pose, grab-to-snooze with shrinking
+/// snoozes, "not a drift" whitelist. The slap pose shows at the end;
+/// actually closing the tab is Phase 4. The dog does not move while a
+/// distraction is being judged (no sliding sitting dog).
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -30,6 +35,8 @@ public partial class MainWindow : Window
     private readonly WanderBrain _brain = new();
     private readonly WindowWatcher _watcher = new();
     private readonly DistractionMatcher _matcher = new();
+    private readonly SettingsStore _settings = SettingsStore.Load();
+    private FocusEngine _focus = null!; // created in constructor from settings
     private DebugWindow? _debug;
     private ForegroundWindow _foreground = ForegroundWindow.None;
     private string? _distraction;
@@ -57,6 +64,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _focus = new FocusEngine(new FocusSettings { PatienceSeconds = _settings.PatienceSeconds });
+        _focus.LoadWhitelist(_settings.Whitelist);
+        _focus.SlapDue += name => _debug?.ShowStatus(
+            $"SLAP due for {name} — Phase 4 will close this tab.", $"slap due: {name}");
         LoadSprites();
         FitToWorkArea();
         BuildTrayIcon();
@@ -124,9 +135,19 @@ public partial class MainWindow : Window
         double dt = Math.Min(0.05, (now - _lastFrame).TotalSeconds);
         _lastFrame = now;
 
+        if (!_paused && !_brain.IsNapping)
+        {
+            _focus.Update(dt);
+        }
+
         if (!_paused && !_dragging)
         {
-            _brain.Update(dt);
+            // While a distraction is being judged the dog stays put:
+            // sitting/warning poses must never slide across the screen.
+            if (_focus.Phase == FocusPhase.Clean)
+            {
+                _brain.Update(dt);
+            }
             FallBackToLane(dt);
         }
 
@@ -157,8 +178,14 @@ public partial class MainWindow : Window
         DogState state = _dragging
             ? DogState.Grabbed
             : _paused ? DogState.Sleep
-            : _distraction is not null && !_brain.IsNapping ? DogState.Sit
-            : _brain.State;
+            : _brain.IsNapping ? DogState.Sleep
+            : _focus.Phase switch
+            {
+                FocusPhase.Warning => DogState.Warn,
+                FocusPhase.Slapped => DogState.Slap,
+                FocusPhase.Watching or FocusPhase.Snoozed => DogState.Sit,
+                _ => _brain.State,
+            };
 
         if (state != _shownState)
         {
@@ -180,8 +207,40 @@ public partial class MainWindow : Window
 
         Canvas.SetLeft(Dog, _brain.X);
         Canvas.SetTop(Dog, _dogY - bob);
+        RenderBubble();
         DogFlip.CenterX = DogWidth / 2;
         DogFlip.ScaleX = _brain.Direction;
+    }
+
+    private void RenderBubble()
+    {
+        string? text = (_paused || _brain.IsNapping) ? null : _focus.Phase switch
+        {
+            FocusPhase.Watching =>
+                $"{_focus.CurrentDistraction} · {Math.Ceiling(_focus.SecondsLeft):0}s",
+            FocusPhase.Warning when _focus.SnoozesLeft > 0 =>
+                $"Grab me! {Math.Ceiling(_focus.SecondsLeft):0}…",
+            FocusPhase.Warning => "No snoozes left!",
+            FocusPhase.Snoozed =>
+                $"{Math.Ceiling(_focus.SecondsLeft):0}s · {_focus.SnoozesLeft} snooze{(_focus.SnoozesLeft == 1 ? "" : "s")} left",
+            FocusPhase.Slapped => "SLAP! (tab closes in Phase 4)",
+            _ => null,
+        };
+
+        if (text is null || Dog.Visibility != Visibility.Visible)
+        {
+            Bubble.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        BubbleText.Text = text;
+        Bubble.Visibility = Visibility.Visible;
+        Bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double x = Math.Clamp(_brain.X + DogWidth / 2 - Bubble.DesiredSize.Width / 2,
+            0, Math.Max(0, Width - Bubble.DesiredSize.Width));
+        double y = Math.Max(0, _dogY - Bubble.DesiredSize.Height - 8);
+        Canvas.SetLeft(Bubble, x);
+        Canvas.SetTop(Bubble, y);
     }
 
     private void OnCursorPoll(object? sender, EventArgs e)
@@ -212,6 +271,8 @@ public partial class MainWindow : Window
 
     private void OnDogMouseDown(object sender, MouseButtonEventArgs e)
     {
+        // Grabbing during the warning buys a (shrinking) snooze.
+        _focus.GrabDog();
         _dragging = true;
         _dragMoved = false;
         _dragStart = e.GetPosition(this);
@@ -270,6 +331,7 @@ public partial class MainWindow : Window
         {
             _watcher.Stop();
             _distraction = null;
+            _focus.Reset();
             Dog.Visibility = Visibility.Visible;
             _debug?.ShowStatus("Watcher OFF (paused or napping). Pawse sees nothing.",
                 "watcher stopped");
@@ -283,6 +345,7 @@ public partial class MainWindow : Window
         bool excluded = Exclusions.IsExcluded(window.ProcessName);
         // Excluded app: title is discarded, never matched or shown.
         _distraction = excluded ? null : _matcher.Match(window.Title);
+        _focus.OnForeground(_distraction, excluded ? null : window.Title);
 
         bool hideForFullscreen = window.IsFullscreen
             && !BrowserProcesses.Contains(window.ProcessName)
@@ -296,7 +359,7 @@ public partial class MainWindow : Window
                 : $"App: {window.ProcessName}{(window.IsFullscreen ? " (fullscreen)" : "")}\n" +
                   $"Title: {window.Title}\n" +
                   (_distraction is not null
-                      ? $"Classification: DISTRACTION ({_distraction}) — Phase 3 will start the strict timer here."
+                      ? $"Classification: DISTRACTION ({_distraction}) · focus: {_focus.Phase}, {_focus.SecondsLeft:0}s left, {_focus.SnoozesLeft} snoozes left"
                       : "Classification: clean.");
             string log = excluded
                 ? $"{window.ProcessName} [excluded]"
@@ -336,6 +399,24 @@ public partial class MainWindow : Window
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
             "Watcher debug…", null, (_, _) => ToggleDebugWindow()));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Not a drift (whitelist current page)", null, (_, _) => WhitelistCurrent()));
+        var patienceMenu = new System.Windows.Forms.ToolStripMenuItem("Patience");
+        foreach ((string label, double seconds) in new[]
+                 { ("10s (test mode)", 10.0), ("60s (strict default)", 60.0), ("5 min (gentle)", 300.0) })
+        {
+            var item = new System.Windows.Forms.ToolStripMenuItem(label, null, (_, _) =>
+            {
+                _settings.PatienceSeconds = seconds;
+                _settings.Save();
+                _focus = new FocusEngine(new FocusSettings { PatienceSeconds = seconds });
+                _focus.LoadWhitelist(_settings.Whitelist);
+                _focus.OnForeground(_distraction, _foreground.Title);
+            })
+            { Checked = Math.Abs(_settings.PatienceSeconds - seconds) < 0.1 };
+            patienceMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(patienceMenu);
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
         {
             _tray?.Dispose();
@@ -356,6 +437,16 @@ public partial class MainWindow : Window
             UpdatePauseLabel();
             UpdateWatcher();
         };
+    }
+
+    private void WhitelistCurrent()
+    {
+        if (_focus.WhitelistCurrent())
+        {
+            _settings.Whitelist = _focus.Whitelist.ToList();
+            _settings.Save();
+            _distraction = null;
+        }
     }
 
     private void TogglePause()
