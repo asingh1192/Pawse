@@ -171,23 +171,26 @@ public partial class MainWindow : Window
             _renderX = _brain.X;
         }
 
-        if (!_paused && !_dragging)
+        if (!_dragging)
         {
             // While a distraction is being judged the dog stays put:
             // sitting/warning poses must never slide across the screen.
             // The one deliberate exception is the Phase 4 run to the tab.
-            if (_focus.Phase == FocusPhase.Clean)
+            if (!_paused && _focus.Phase == FocusPhase.Clean)
             {
                 _brain.Update(dt);
                 _renderX = _brain.X;
                 FallBackToLane(dt);
             }
-            else if (_focus.Phase == FocusPhase.Warning && _slapTarget is not null && !_dragging)
+            else if (!_paused && _focus.Phase == FocusPhase.Warning && _slapTarget is not null)
             {
                 RunTowardSlapTarget(dt);
             }
-            else if (_focus.Phase == FocusPhase.Slapped)
+            else
             {
+                // Gravity always applies when dropped — paused, napping,
+                // watching or snoozed, he falls back to the bottom lane
+                // instead of freezing mid-air where he was left.
                 FallBackToLane(dt);
             }
         }
@@ -493,7 +496,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        TabCloseTarget? target = await Task.Run(() => TabCloser.FindCloseButton(hwnd));
+        string title = _foreground.Title;
+        TabCloseTarget? target = await Task.Run(() => TabCloser.FindCloseButton(hwnd, title));
         if (target is null || _focus.Phase != FocusPhase.Warning)
         {
             _debug?.ShowStatus(
@@ -516,7 +520,7 @@ public partial class MainWindow : Window
         string? expectedTab = _slapTargetTab;
         bool closed = hwnd != IntPtr.Zero
             && BrowserProcesses.Contains(_foreground.ProcessName)
-            && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd, expectedTab));
+            && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd, expectedTab, _foreground.Title));
 
         _bubbleOverride = closed
             ? "SLAP! Ctrl+Shift+T brings it back"
@@ -540,6 +544,40 @@ public partial class MainWindow : Window
             ? "Test slap worked! Ctrl+Shift+T restores"
             : "Test: close button not found here";
         _bubbleOverrideUntil = DateTime.Now.AddSeconds(2.5);
+    }
+
+    /// <summary>Dump what the current browser exposes to UI Automation, so a
+    /// failed slap can be fixed from evidence. Saved next to settings.</summary>
+    private async void DiagnoseTabClose()
+    {
+        IntPtr hwnd = _foreground.Handle;
+        string title = _foreground.Title;
+        string process = _foreground.ProcessName;
+        string report = hwnd == IntPtr.Zero
+            ? "No foreground window."
+            : await Task.Run(() => TabCloser.Diagnose(hwnd, title));
+        string path = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Pawse", "tabclose-diagnostics.txt");
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            System.IO.File.WriteAllText(path, $"Process: {process}\n{report}");
+        }
+        catch (Exception)
+        {
+            // Diagnostics are best-effort.
+        }
+
+        _bubbleOverride = report.Contains("RESULT: close button identified")
+            ? "Diagnosis: close button found!"
+            : "Diagnosis saved — slap would abort";
+        _bubbleOverrideUntil = DateTime.Now.AddSeconds(3);
+        if (_debug is null || !_debug.IsVisible)
+        {
+            ToggleDebugWindow();
+        }
+        _debug?.ShowStatus(report, $"diagnostics saved to {path}");
     }
 
     private void BuildTrayIcon()
@@ -569,6 +607,8 @@ public partial class MainWindow : Window
         menu.Items.Add(patienceMenu);
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
             "Test: close current tab", null, (_, _) => TestCloseCurrentTab()));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Diagnose tab close…", null, (_, _) => DiagnoseTabClose()));
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
         {
             _tray?.Dispose();

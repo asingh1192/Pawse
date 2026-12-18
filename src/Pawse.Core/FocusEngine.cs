@@ -32,6 +32,11 @@ public sealed class FocusSettings
 /// whitelist. Pure logic — the app feeds it foreground changes and time,
 /// and renders whatever phase it reports. It never closes anything itself;
 /// it raises <see cref="SlapDue"/> and Phase 4's tab closer will act on it.
+///
+/// Drift pause (user's rule, 18 Dec 2026): leaving a distraction pauses the
+/// drift session instead of resetting it, so tab-switching cannot farm a
+/// fresh timer. Returning within the reset window (10 min) resumes exactly
+/// where it left off; away longer than that, everything resets fresh.
 /// </summary>
 public sealed class FocusEngine
 {
@@ -40,6 +45,8 @@ public sealed class FocusEngine
     private double _secondsLeft;
     private double _awaySeconds;
     private string? _currentTitle;
+    private FocusPhase? _pausedPhase;
+    private double _pausedSeconds;
 
     public FocusEngine(FocusSettings? settings = null)
     {
@@ -77,8 +84,11 @@ public sealed class FocusEngine
 
         if (distraction is null)
         {
-            if (Phase != FocusPhase.Slapped)
+            if (Phase is FocusPhase.Watching or FocusPhase.Warning or FocusPhase.Snoozed)
             {
+                // Pause the drift, do not reset it.
+                _pausedPhase = Phase;
+                _pausedSeconds = _secondsLeft;
                 Phase = FocusPhase.Clean;
                 CurrentDistraction = null;
             }
@@ -91,6 +101,16 @@ public sealed class FocusEngine
 
         switch (Phase)
         {
+            case FocusPhase.Clean when _pausedPhase is not null:
+                // Resume the paused drift exactly where it left off.
+                // A paused warning restarts its short countdown, so the dog
+                // never slaps the instant the user lands back on the tab.
+                Phase = _pausedPhase.Value;
+                _secondsLeft = Phase == FocusPhase.Warning
+                    ? _settings.WarningSeconds
+                    : _pausedSeconds;
+                _pausedPhase = null;
+                break;
             case FocusPhase.Clean:
                 StartWatching();
                 break;
@@ -115,6 +135,7 @@ public sealed class FocusEngine
                 if (_awaySeconds >= _settings.SnoozeResetAwaySeconds)
                 {
                     SnoozesUsed = 0;
+                    _pausedPhase = null; // away long enough: fully fresh session
                     _awaySeconds = 0;
                 }
                 break;
@@ -156,6 +177,7 @@ public sealed class FocusEngine
         }
 
         _whitelist.Add(_currentTitle);
+        _pausedPhase = null;
         Phase = FocusPhase.Clean;
         CurrentDistraction = null;
         return true;
@@ -165,6 +187,7 @@ public sealed class FocusEngine
     /// so pausing cannot be used to farm fresh snoozes.</summary>
     public void Reset()
     {
+        _pausedPhase = null;
         Phase = FocusPhase.Clean;
         CurrentDistraction = null;
         _secondsLeft = 0;

@@ -37,18 +37,47 @@ public class FocusEngineTests
     }
 
     [Fact]
-    public void LeavingCancelsTheTimer()
+    public void LeavingPausesTheDriftAndReturningResumesIt()
+    {
+        var engine = Engine(patience: 10);
+        engine.OnForeground("YouTube", "video - YouTube - Chrome");
+        Tick(engine, 9); // 1s of patience left
+        engine.OnForeground(null, "Program.cs - VS Code");
+        Assert.Equal(FocusPhase.Clean, engine.Phase);
+        Tick(engine, 60); // away a minute: still paused, not reset
+
+        engine.OnForeground("YouTube", "video - YouTube - Chrome");
+        Assert.Equal(FocusPhase.Watching, engine.Phase);
+        Tick(engine, 1.2); // only the remaining ~1s, not a fresh 10
+        Assert.Equal(FocusPhase.Warning, engine.Phase);
+    }
+
+    [Fact]
+    public void SnoozeSurvivesTabSwitchAndResumes()
+    {
+        var engine = Engine(patience: 1);
+        engine.OnForeground("YouTube", "video - YouTube - Chrome");
+        Tick(engine, 1.2);
+        Assert.True(engine.GrabDog()); // 70s snooze
+        Tick(engine, 20); // 50s left
+        engine.OnForeground(null, "notes - Word");
+        Tick(engine, 120);
+        engine.OnForeground("YouTube", "video - YouTube - Chrome");
+        Assert.Equal(FocusPhase.Snoozed, engine.Phase);
+        Assert.Equal(50, engine.SecondsLeft, precision: 0);
+    }
+
+    [Fact]
+    public void AwayOverTenMinutesResetsEverything()
     {
         var engine = Engine(patience: 10);
         engine.OnForeground("YouTube", "video - YouTube - Chrome");
         Tick(engine, 9);
         engine.OnForeground(null, "Program.cs - VS Code");
-        Assert.Equal(FocusPhase.Clean, engine.Phase);
-
-        // Coming back starts a fresh patience timer.
+        Tick(engine, 601);
         engine.OnForeground("YouTube", "video - YouTube - Chrome");
         Tick(engine, 9);
-        Assert.Equal(FocusPhase.Watching, engine.Phase);
+        Assert.Equal(FocusPhase.Watching, engine.Phase); // fresh patience
     }
 
     [Fact]
