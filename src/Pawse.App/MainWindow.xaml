@@ -1,0 +1,24 @@
+<Window x:Class="Pawse.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pawse"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual">
+    <Canvas x:Name="Stage">
+        <Image x:Name="Dog"
+               Width="128"
+               Stretch="Uniform"
+               RenderOptions.BitmapScalingMode="NearestNeighbor"
+               Cursor="Hand"
+               ToolTip="Pawse — click to nap, drag to move">
+            <Image.RenderTransform>
+                <ScaleTransform x:Name="DogFlip" ScaleX="1" />
+            </Image.RenderTransform>
+        </Image>
+    </Canvas>
+</Window>
