@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Pawse.App/Pawse.App.csproj" />
+    <Project Path="src/Pawse.Core/Pawse.Core.csproj" />
+    <Project Path="src/Pawse.Windows/Pawse.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Pawse.Core.Tests/Pawse.Core.Tests.csproj" />
+  </Folder>
+</Solution>

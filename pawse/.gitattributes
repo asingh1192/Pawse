@@ -1,0 +1,6 @@
+# Pin line endings so copies between Windows and other systems
+# never produce whole-repo "modified" noise.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.zip binary
