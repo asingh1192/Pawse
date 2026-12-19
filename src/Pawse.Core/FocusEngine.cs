@@ -64,11 +64,13 @@ public sealed class FocusEngine
     /// <summary>Raised once when a warning expires. Argument is the distraction name.</summary>
     public event Action<string>? SlapDue;
 
+    public void RemoveWhitelist(string title) => _whitelist.Remove(title.Trim());
+
     public void LoadWhitelist(IEnumerable<string> titles)
     {
         foreach (string title in titles)
         {
-            _whitelist.Add(title);
+            _whitelist.Add(title.Trim());
         }
     }
 
@@ -176,10 +178,28 @@ public sealed class FocusEngine
             return false;
         }
 
-        _whitelist.Add(_currentTitle);
+        _whitelist.Add(_currentTitle.Trim());
         _pausedPhase = null;
         Phase = FocusPhase.Clean;
         CurrentDistraction = null;
+        return true;
+    }
+
+    /// <summary>Whitelist an exact title even when it is no longer the
+    /// current foreground page (e.g. the dashboard is in front of it).</summary>
+    public bool WhitelistTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return false;
+        }
+        _whitelist.Add(title.Trim());
+        if (string.Equals(_currentTitle, title, StringComparison.Ordinal))
+        {
+            _pausedPhase = null;
+            Phase = FocusPhase.Clean;
+            CurrentDistraction = null;
+        }
         return true;
     }
 

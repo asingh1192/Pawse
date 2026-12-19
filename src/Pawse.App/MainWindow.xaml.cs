@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private DateTime _bubbleOverrideUntil;
     private DateTime _lastDriftVerify = DateTime.MinValue;
     private DateTime _ignoredSince = DateTime.MaxValue;
+    private string? _lastDistractionTitle;
     private bool _wasOffDuty;
     private readonly Dictionary<DogState, BitmapImage> _sprites = new();
     private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
@@ -474,7 +475,7 @@ public partial class MainWindow : Window
             return;
         }
         _dashboard = new DashboardWindow(
-            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, StatusText, WhitelistCurrent);
+            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, StatusText, WhitelistCurrent, RemoveWhitelist);
         _dashboard.Show();
     }
 
@@ -505,6 +506,10 @@ public partial class MainWindow : Window
         bool excluded = Exclusions.IsExcluded(window.ProcessName);
         // Excluded app: title is discarded, never matched or shown.
         _distraction = excluded ? null : _matcher.Match(window.Title);
+        if (_distraction is not null)
+        {
+            _lastDistractionTitle = window.Title;
+        }
         _focus.OnForeground(_distraction, excluded ? null : window.Title);
 
         bool hideForFullscreen = window.IsFullscreen
@@ -618,14 +623,17 @@ public partial class MainWindow : Window
             {
                 _ignoredSince = DateTime.Now;
             }
-            double limit = now.ProcessName.Equals("Pawse", StringComparison.OrdinalIgnoreCase)
-                ? 3 : 15;
+            bool ownWindow = now.ProcessName.Equals("Pawse", StringComparison.OrdinalIgnoreCase);
+            double limit = ownWindow ? 1 : 15;
             if ((DateTime.Now - _ignoredSince).TotalSeconds >= limit)
             {
                 _ignoredSince = DateTime.MaxValue;
                 _distraction = null;
                 _focus.OnForeground(null, null);
-                _focus.ClearPausedDrift();
+                if (!ownWindow)
+                {
+                    _focus.ClearPausedDrift();
+                }
                 _debug?.ShowStatus(
                     "Ignored window persisted; drift cleared instead of running on a stale title.",
                     "ignored-window timeout");
@@ -820,6 +828,8 @@ public partial class MainWindow : Window
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
             "Open dashboard", null, (_, _) => OpenDashboard()));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(
+            "Whitelist this page", null, (_, _) => WhitelistCurrent()));
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("Quit Pawse", null, (_, _) =>
@@ -838,14 +848,30 @@ public partial class MainWindow : Window
         _tray.DoubleClick += (_, _) => OpenDashboard();
     }
 
-    private void WhitelistCurrent()
+    private string? WhitelistCurrent()
     {
-        if (_focus.WhitelistCurrent())
+        string? title = _focus.CurrentDistraction is not null
+            ? _focus.CurrentTitle
+            : _lastDistractionTitle;
+        if (_focus.WhitelistTitle(title))
         {
             _settings.Whitelist = _focus.Whitelist.ToList();
             _settings.Save();
             _distraction = null;
+            _bubbleOverride = "Whitelisted ♥";
+            _bubbleOverrideUntil = DateTime.Now.AddSeconds(3);
+            return title;
         }
+        _bubbleOverride = "Nothing to whitelist — open the page first.";
+        _bubbleOverrideUntil = DateTime.Now.AddSeconds(3);
+        return null;
+    }
+
+    private void RemoveWhitelist(string title)
+    {
+        _focus.RemoveWhitelist(title);
+        _settings.Whitelist = _focus.Whitelist.ToList();
+        _settings.Save();
     }
 
     private void TogglePause()

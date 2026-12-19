@@ -19,7 +19,8 @@ public partial class DashboardWindow : Window
     private readonly Action _togglePause;
     private readonly Action _testSlap;
     private readonly Func<string> _statusText;
-    private readonly Action _whitelistCurrent;
+    private readonly Func<string?> _whitelistCurrent;
+    private readonly Action<string> _removeWhitelist;
     private readonly Dictionary<string, CheckBox> _distractionBoxes = [];
 
     public DashboardWindow(
@@ -28,7 +29,8 @@ public partial class DashboardWindow : Window
         Action togglePause,
         Action testSlap,
         Func<string> statusText,
-        Action whitelistCurrent)
+        Func<string?> whitelistCurrent,
+        Action<string> removeWhitelist)
     {
         InitializeComponent();
         _settings = settings;
@@ -37,6 +39,7 @@ public partial class DashboardWindow : Window
         _testSlap = testSlap;
         _statusText = statusText;
         _whitelistCurrent = whitelistCurrent;
+        _removeWhitelist = removeWhitelist;
 
         DogImage.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/sit.png"));
         RefreshStatus();
@@ -76,17 +79,15 @@ public partial class DashboardWindow : Window
         DutyEnd.SelectedIndex = Math.Clamp(settings.DutyEndHour, 0, 23);
         StartWithWindows.IsChecked = settings.StartWithWindows;
 
-        foreach (string title in settings.Whitelist)
-        {
-            WhitelistBox.Items.Add(title);
-        }
-
         PauseButton.Click += (_, _) => { _togglePause(); RefreshStatus(); };
         TestSlapButton.Click += (_, _) => _testSlap();
         WhitelistCurrentButton.Click += (_, _) =>
         {
-            _whitelistCurrent();
-            StatusText.Text = "Whitelisted the current page — he\'ll leave that one alone. ♥";
+            string? title = _whitelistCurrent();
+            RefreshWhitelist();
+            StatusText.Text = title is null
+                ? "Nothing to whitelist right now — open the distracting page first, then click this."
+                : $"Whitelisted: {title} ♥";
         };
         AddSiteButton.Click += (_, _) => AddCustomSite();
         CustomSiteBox.KeyDown += (_, e) =>
@@ -107,15 +108,28 @@ public partial class DashboardWindow : Window
         {
             if (WhitelistBox.SelectedItem is string selected)
             {
-                WhitelistBox.Items.Remove(selected);
+                _removeWhitelist(selected);
+                RefreshWhitelist();
+                StatusText.Text = "Removed from whitelist.";
             }
         };
+        RefreshWhitelist();
         CloseButton.Click += (_, _) => Close();
         SaveButton.Click += (_, _) => Save();
     }
 
+    private void RefreshWhitelist()
+    {
+        WhitelistBox.Items.Clear();
+        foreach (string title in _settings.Whitelist.Select(t => t.Trim()).Distinct(StringComparer.Ordinal))
+        {
+            WhitelistBox.Items.Add(title);
+        }
+    }
+
     private void RefreshStatus()
     {
+        RefreshWhitelist();
         StatusText.Text = _statusText();
         StatsText.Text = _settings.StatsDate == DateTime.Now.ToString("yyyy-MM-dd")
             ? $"today: {_settings.StatsWarnings} warnings\n{_settings.StatsSnoozes} snoozes · {_settings.StatsSlaps} slaps"

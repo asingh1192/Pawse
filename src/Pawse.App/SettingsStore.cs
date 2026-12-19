@@ -69,8 +69,15 @@ public sealed class SettingsStore
         {
             if (File.Exists(FilePath))
             {
-                return JsonSerializer.Deserialize<SettingsStore>(File.ReadAllText(FilePath))
-                       ?? new SettingsStore();
+                SettingsStore loaded =
+                    JsonSerializer.Deserialize<SettingsStore>(File.ReadAllText(FilePath))
+                    ?? new SettingsStore();
+                loaded.Whitelist = loaded.Whitelist
+                    .Select(t => t.Trim())
+                    .Where(t => t.Length > 0)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                return loaded;
             }
         }
         catch (Exception)
@@ -83,6 +90,11 @@ public sealed class SettingsStore
 
     public void Save()
     {
+        Whitelist = Whitelist
+            .Select(t => t.Trim())
+            .Where(t => t.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
