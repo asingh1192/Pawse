@@ -391,6 +391,26 @@ public partial class MainWindow : Window
             _brain.ToggleNap(); // a plain click: nap / wake
             UpdateWatcher();
         }
+        ReevaluateForeground();
+    }
+
+    /// <summary>Re-read the real foreground window and resume any paused
+    /// drift. Needed after grabbing/dropping the dog or closing the
+    /// dashboard: the browser never lost foreground, so no watcher event
+    /// fires to resume the snooze/countdown on its own.</summary>
+    private void ReevaluateForeground()
+    {
+        if (_paused || _brain.IsNapping || OffDuty)
+        {
+            return;
+        }
+        ForegroundWindow now = _watcher.CurrentSnapshotRaw();
+        if (string.IsNullOrWhiteSpace(now.ProcessName)
+            || ShellOverlays.IsIgnored(now.ProcessName, now.Title, now.WindowClass))
+        {
+            return;
+        }
+        OnForegroundChanged(now);
     }
 
     /// <summary>Pause and nap both stop the watcher itself (design doc §6).</summary>
@@ -476,6 +496,7 @@ public partial class MainWindow : Window
         }
         _dashboard = new DashboardWindow(
             _settings, ApplySettings, TogglePause, TestCloseCurrentTab, StatusText, WhitelistCurrent, RemoveWhitelist);
+        _dashboard.Closed += (_, _) => ReevaluateForeground();
         _dashboard.Show();
     }
 
@@ -492,7 +513,7 @@ public partial class MainWindow : Window
         {
             _watcher.Stop();
             _distraction = null;
-            _focus.Reset();
+            _focus.OnForeground(null, null); // pause drift, keep snoozes
             Dog.Visibility = Visibility.Visible;
             _debug?.ShowStatus("Watcher OFF (paused or napping). Pawse sees nothing.",
                 "watcher stopped");
@@ -643,6 +664,7 @@ public partial class MainWindow : Window
 
         _ignoredSince = DateTime.MaxValue;
         string? match = Exclusions.IsExcluded(now.ProcessName)
+            || _settings.Whitelist.Contains(now.Title.Trim())
             ? null
             : _matcher.Match(now.Title);
         if (match is null)
@@ -687,6 +709,7 @@ public partial class MainWindow : Window
         }
 
         string? match = Exclusions.IsExcluded(now.ProcessName)
+            || _settings.Whitelist.Contains(now.Title.Trim())
             ? null
             : _matcher.Match(now.Title);
         if (match is null)
@@ -879,6 +902,7 @@ public partial class MainWindow : Window
         _paused = !_paused;
         UpdatePauseLabel();
         UpdateWatcher();
+        ReevaluateForeground();
     }
 
     private void UpdatePauseLabel()

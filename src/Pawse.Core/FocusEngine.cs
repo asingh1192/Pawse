@@ -79,9 +79,15 @@ public sealed class FocusEngine
     public void OnForeground(string? distraction, string? title)
     {
         _currentTitle = title;
-        if (distraction is not null && title is not null && _whitelist.Contains(title))
+        if (title is not null && _whitelist.Contains(title.Trim()))
         {
-            distraction = null; // user said "not a drift" for this exact page
+            // Whitelisted page is clean in every phase — including right
+            // after a slap, when the browser lands on this tab. Clear any
+            // drift instead of pausing it, so it can never resume here.
+            _pausedPhase = null;
+            Phase = FocusPhase.Clean;
+            CurrentDistraction = null;
+            return;
         }
 
         if (distraction is null)
@@ -257,7 +263,13 @@ public sealed class FocusEngine
                 break;
 
             case FocusPhase.Slapped:
-                if (CurrentDistraction is not null)
+                if (_currentTitle is not null && _whitelist.Contains(_currentTitle.Trim()))
+                {
+                    _pausedPhase = null;
+                    Phase = FocusPhase.Clean;
+                    CurrentDistraction = null;
+                }
+                else if (CurrentDistraction is not null)
                 {
                     StartWatching(); // still drifting: fresh patience, same snooze count
                 }
