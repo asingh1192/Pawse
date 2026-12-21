@@ -12,4 +12,5 @@ public enum DogState
     Run,
     Slap,
     Grabbed,
+    Happy,
 }

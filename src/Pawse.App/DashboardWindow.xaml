@@ -42,6 +42,77 @@
         <Style x:Key="PoolButton" TargetType="Button" BasedOn="{StaticResource StickerButton}">
             <Setter Property="Background" Value="#2E7FA4" />
         </Style>
+        <!-- Repeating washi prints, clipped by the torn outline of each strip. -->
+        <DrawingBrush x:Key="BlueDots" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,14,14">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#3783AF" Geometry="M0,0 H14 V14 H0Z"/>
+                    <GeometryDrawing Brush="#FFF6DE" Geometry="M1,3 A2,2 0 1 1 5,3 A2,2 0 1 1 1,3 M8,10 A2,2 0 1 1 12,10 A2,2 0 1 1 8,10"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <DrawingBrush x:Key="RedDots" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,16,16">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#E44925" Geometry="M0,0 H16 V16 H0Z"/>
+                    <GeometryDrawing Brush="#FFF2D9" Geometry="M1,4 A2.5,2.5 0 1 1 6,4 A2.5,2.5 0 1 1 1,4 M9,12 A2.5,2.5 0 1 1 14,12 A2.5,2.5 0 1 1 9,12"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <DrawingBrush x:Key="Gingham" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,12,12">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#FFE6CA" Geometry="M0,0 H12 V12 H0Z"/>
+                    <GeometryDrawing Brush="#AADD3416" Geometry="M0,0 H6 V12 H0Z"/>
+                    <GeometryDrawing Brush="#AADD3416" Geometry="M0,0 H12 V6 H0Z"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <DrawingBrush x:Key="Stripes" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,14,14">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="Transparent" Geometry="M0,0 H14 V14 H0Z"/>
+                    <GeometryDrawing Brush="#FFF5DA" Geometry="M0,14 L14,0 V3 L3,14Z M0,0 H3 L0,3Z"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <Style x:Key="Tape" TargetType="Path">
+            <Setter Property="Data" Value="M1,1 L23,0 46,1 71,0 99,1 96,5 100,9 97,12 99,16 96,20 100,24 60,23 36,24 0,23 3,19 0,16 4,12 1,8 3,5Z"/>
+            <Setter Property="Stretch" Value="Fill"/>
+            <Setter Property="Width" Value="90"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Stroke" Value="#55291B0E"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <Geometry x:Key="StarShape">M17,1 L22,12 34,13 25,21 27,33 16,27 5,32 8,20 0,11 12,11Z</Geometry>
+        <ControlTemplate x:Key="Star" TargetType="Control">
+            <Grid Width="46" Height="46" IsHitTestVisible="False">
+                <Grid.Resources>
+                    <Style TargetType="Path">
+                        <Setter Property="Margin" Value="5"/>
+                    </Style>
+                </Grid.Resources>
+                <Path Data="{StaticResource StarShape}" Stroke="#FFFDF3" StrokeThickness="9" StrokeLineJoin="Round"/>
+                <Path Data="{StaticResource StarShape}" Fill="{TemplateBinding Background}" Stroke="#211A14" StrokeThickness="2.5" StrokeLineJoin="Round"/>
+                <Path Data="M14,14 L17,8 M10,15 L11,15" Stroke="#FFF6DB" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Grid>
+        </ControlTemplate>
+        <Style x:Key="LabelStrip" TargetType="Border">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="12,1"/>
+            <Setter Property="BorderThickness" Value="1.6"/>
+            <Setter Property="BorderBrush" Value="#211A14"/>
+            <Setter Property="CornerRadius" Value="4,2,5,2"/>
+            <Setter Property="Background" Value="#83B8D2"/>
+            <Setter Property="RenderTransform"><Setter.Value><RotateTransform Angle="-1"/></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="LabelText" TargetType="TextBlock" BasedOn="{StaticResource Marker}">
+            <Setter Property="Foreground" Value="#1B1512"/>
+            <Setter Property="FontSize" Value="17"/>
+        </Style>
     </Window.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -52,19 +123,6 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Stickers row -->
-            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right"
-                        Margin="0,-8,6,0">
-                <Border Background="#2E7FA4" Opacity="0.75" Width="92" Height="22"
-                        RenderTransformOrigin="0.5,0.5" Margin="0,0,14,0">
-                    <Border.RenderTransform><RotateTransform Angle="-4" /></Border.RenderTransform>
-                </Border>
-                <Border Background="#E04A2A" Opacity="0.75" Width="92" Height="22"
-                        RenderTransformOrigin="0.5,0.5">
-                    <Border.RenderTransform><RotateTransform Angle="3" /></Border.RenderTransform>
-                </Border>
-            </StackPanel>
-
             <!-- Header collage -->
             <Grid Grid.Row="0" Margin="0,16,0,18">
                 <Grid.ColumnDefinitions>
@@ -72,7 +130,11 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                    <TextBlock Text="PAWSE" Style="{StaticResource Headline}" FontSize="52" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="PAWSE" Style="{StaticResource Headline}" FontSize="52" />
+                        <Path Stroke="#307EA6" StrokeThickness="3" StrokeLineJoin="Round" Margin="16,7,0,0"
+                              Data="{StaticResource StarShape}"/>
+                    </StackPanel>
                     <TextBlock Text="your tiny focus dog — cut, paste, concentrate!"
                                Style="{StaticResource Marker}" FontSize="17"
                                RenderTransformOrigin="0.5,0.5">
@@ -80,14 +142,50 @@
                             <RotateTransform Angle="-1.5" />
                         </TextBlock.RenderTransform>
                     </TextBlock>
-                    <TextBlock x:Name="StatusText" Margin="0,10,0,0" FontSize="15"
-                               FontFamily="Georgia" Foreground="#1B1512" />
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button x:Name="PauseButton" Content="Pause the dog"
-                                Style="{StaticResource StickerButton}" Margin="0,0,10,0" />
-                        <Button x:Name="TestSlapButton" Content="Test the slap"
-                                Style="{StaticResource PoolButton}" />
-                    </StackPanel>
+                    <Path Stroke="#231B12" StrokeThickness="1.8" StrokeLineJoin="Round"
+                          Data="M4,9 Q85,1 172,2 L82,9 Q145,6 184,9"/>
+                    <TextBlock x:Name="StatusText" Margin="0,10,12,0" TextWrapping="Wrap"
+                               FontSize="15" FontFamily="Georgia" Foreground="#1B1512"/>
+                    <WrapPanel Margin="0,16,0,0">
+                        <StackPanel VerticalAlignment="Top" Margin="0,6,0,0">
+                            <StackPanel Orientation="Horizontal">
+                            <Button x:Name="PauseButton" Content="Pause the dog"
+                                    Style="{StaticResource StickerButton}" Margin="0,0,10,0" />
+                            <Button x:Name="TestSlapButton" Content="Test the slap"
+                                    Style="{StaticResource PoolButton}" />
+                            </StackPanel>
+                            <Canvas Height="64" IsHitTestVisible="False">
+                                <Path Stroke="#392A1C" StrokeThickness="1.8" StrokeDashArray="3,4" StrokeDashCap="Round"
+                                      Data="M20,48 C59,54 105,22 85,17 C61,10 68,74 165,34"/>
+                                <Path Fill="#327CA5" Canvas.Left="173" Canvas.Top="10"
+                                      RenderTransformOrigin="0.5,0.5"
+                                      Data="M6,22 C6,18 11,12 15,12 C19,12 24,18 24,22 C24,29 18,25 15,25 C12,25 6,29 6,22Z
+                                            M1,13 a3,4 0 1 0 6,0 a3,4 0 1 0 -6,0
+                                            M8,6 a3,4.5 0 1 0 6,0 a3,4.5 0 1 0 -6,0
+                                            M16,6 a3,4.5 0 1 0 6,0 a3,4.5 0 1 0 -6,0
+                                            M23,13 a3,4 0 1 0 6,0 a3,4 0 1 0 -6,0">
+                                    <Path.RenderTransform><RotateTransform Angle="25"/></Path.RenderTransform>
+                                </Path>
+                            </Canvas>
+                        </StackPanel>
+                        <Grid Width="184" Height="111" Margin="34,0,14,0" IsHitTestVisible="False"
+                              RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform><RotateTransform Angle="-4"/></Grid.RenderTransform>
+                            <Path Fill="#FFE199" Stroke="#302114" StrokeThickness="1.6" StrokeLineJoin="Round"
+                                  Data="M2,5 L60,4 121,6 180,3 182,104 172,103 163,106 152,104 133,107 124,105 109,108 95,105 77,107 64,104 45,107 30,105 19,108 3,106Z">
+                                <Path.Effect><DropShadowEffect Color="#392310" ShadowDepth="4" BlurRadius="0" Opacity="0.65"/></Path.Effect>
+                            </Path>
+                            <Path Style="{StaticResource Tape}" Fill="#3983A9" Width="70" Height="20" Margin="0,-6,0,0">
+                                <Path.RenderTransform><RotateTransform Angle="2"/></Path.RenderTransform>
+                            </Path>
+                            <StackPanel Margin="17,14,0,0">
+                                <TextBlock Text="tiny tip:" Style="{StaticResource Marker}" Foreground="#C53319" FontSize="17"/>
+                                <TextBlock Text="phone in another&#10;room = puppy happy!" Style="{StaticResource LabelText}" FontSize="14"/>
+                            </StackPanel>
+                            <Path Stroke="#241D14" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M143,37 A12,12 0 1 1 167,37 A12,12 0 1 1 143,37 M151,32 v3 M159,32 v3 M148,39 Q155,48 162,39"/>
+                        </Grid>
+                    </WrapPanel>
                 </StackPanel>
                 <Border Grid.Column="1" Style="{StaticResource PaperCard}" Width="210"
                         RenderTransformOrigin="0.5,0.5">
@@ -95,8 +193,22 @@
                         <RotateTransform Angle="2" />
                     </Border.RenderTransform>
                     <StackPanel>
-                        <Image x:Name="DogImage" Height="120"
+                        <Grid Height="0" IsHitTestVisible="False">
+                            <Path Style="{StaticResource Tape}" Fill="{StaticResource RedDots}" Margin="0,-32,0,0" Width="116" Height="28"/>
+                            <Control Template="{StaticResource Star}" Background="#FFBF24" HorizontalAlignment="Left"
+                                     VerticalAlignment="Top" Margin="-35,60,0,-100" Focusable="False"/>
+                            <Path Stroke="#241B13" StrokeThickness="1.7" Margin="0,7,0,-60"
+                                  Data="M8,0 Q8,10 15,11 Q8,12 8,22 Q7,12 1,11 Q7,10 8,0Z M21,23 v10 M16,28 h10"/>
+                        </Grid>
+                        <Image x:Name="DogImage" Height="120" Width="150"
+                               Cursor="Hand" ToolTip="Double-click to pet the desktop dog"
                                RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                            <Button x:Name="PetButton" Content="Pet" Style="{StaticResource PoolButton}"
+                                    Padding="9,3" Margin="0,0,5,0" />
+                            <Button x:Name="FetchButton" Content="Fetch" Style="{StaticResource StickerButton}"
+                                    Padding="9,3" />
+                        </StackPanel>
                         <TextBlock x:Name="DogNameText" TextAlignment="Center"
                                    Style="{StaticResource Marker}" FontSize="18" Margin="0,4,0,0" />
                         <TextBlock x:Name="StatsText" TextAlignment="Center"
@@ -108,7 +220,7 @@
             </Grid>
 
             <!-- Timing + guard list -->
-            <Grid Grid.Row="1" Margin="0,0,0,18">
+            <Grid Grid.Row="1" Margin="0,14,0,34">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="18" />
@@ -121,7 +233,14 @@
                         <RotateTransform Angle="-0.7" />
                     </Border.RenderTransform>
                     <StackPanel>
-                        <TextBlock Text="⏰ Timing" Style="{StaticResource Headline}" FontSize="21" />
+                        <Grid IsHitTestVisible="False">
+                            <Border Style="{StaticResource LabelStrip}" Margin="56,-34,0,8">
+                                <TextBlock Style="{StaticResource LabelText}" Text="Timing  ◷"/>
+                            </Border>
+                            <Path Style="{StaticResource Tape}" Fill="{StaticResource BlueDots}" HorizontalAlignment="Left" Margin="-32,-21,0,0">
+                                <Path.RenderTransform><RotateTransform Angle="-22"/></Path.RenderTransform>
+                            </Path>
+                        </Grid>
                         <TextBlock Text="Your dog's name:" Margin="0,10,0,4" FontFamily="Georgia" />
                         <TextBox x:Name="DogNameBox" Width="170" FontSize="16"
                                  HorizontalAlignment="Left"
@@ -159,7 +278,14 @@
                         <RotateTransform Angle="0.7" />
                     </Border.RenderTransform>
                     <StackPanel>
-                        <TextBlock Text="✂ Guard list" Style="{StaticResource Headline}" FontSize="21" />
+                        <Grid IsHitTestVisible="False">
+                            <Border Style="{StaticResource LabelStrip}" Margin="0,-34,0,8" Background="#FFCA52">
+                                <TextBlock Style="{StaticResource LabelText}" Text="Guard list"/>
+                            </Border>
+                            <Path Style="{StaticResource Tape}" Fill="{StaticResource Gingham}" HorizontalAlignment="Right" Margin="0,-24,-23,0">
+                                <Path.RenderTransform><RotateTransform Angle="13"/></Path.RenderTransform>
+                            </Path>
+                        </Grid>
                         <StackPanel x:Name="DistractionList" Margin="0,8,0,8" />
                         <TextBlock Text="Add your own site (name in the tab title):"
                                    FontFamily="Georgia" Margin="0,4,0,4" />
@@ -181,7 +307,19 @@
             <!-- Duty + whitelist + save -->
             <Border Grid.Row="2" Style="{StaticResource PaperCard}">
                 <StackPanel>
-                    <TextBlock Text="🌙 Duty hours &amp; whitelist" Style="{StaticResource Headline}" FontSize="21" />
+                    <Grid IsHitTestVisible="False">
+                        <Border Style="{StaticResource LabelStrip}" Margin="60,-34,0,8">
+                            <TextBlock Style="{StaticResource LabelText}" Text="Duty hours &amp; whitelist"/>
+                        </Border>
+                        <Path Style="{StaticResource Tape}" Fill="#EDB432" HorizontalAlignment="Left" Margin="-32,-21,0,0">
+                            <Path.RenderTransform><RotateTransform Angle="-18"/></Path.RenderTransform>
+                        </Path>
+                        <Path Style="{StaticResource Tape}" Fill="{StaticResource Stripes}" HorizontalAlignment="Left" Margin="-32,-21,0,0">
+                            <Path.RenderTransform><RotateTransform Angle="-18"/></Path.RenderTransform>
+                        </Path>
+                        <Control Template="{StaticResource Star}" Background="#E94923" HorizontalAlignment="Right"
+                                 VerticalAlignment="Top" Margin="0,-33,12,-10" Focusable="False"/>
+                    </Grid>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <CheckBox x:Name="DutyEnabled" Content="Only guard during"
                                   FontFamily="Georgia" VerticalAlignment="Center" />

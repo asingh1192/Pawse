@@ -49,4 +49,4 @@ jobs:
           gh release create ${{ github.ref_name }}
           Pawse-win-x64.zip SHA256SUMS.txt
           --title "Pawse ${{ github.ref_name }}"
-          --generate-notes
+          --notes-from-tag

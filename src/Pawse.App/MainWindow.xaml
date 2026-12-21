@@ -10,16 +10,33 @@
         ResizeMode="NoResize"
         WindowStartupLocation="Manual">
     <Canvas x:Name="Stage">
+        <Ellipse x:Name="BallShadow" Width="26" Height="10" Fill="#271911"
+                 IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5"
+                 Visibility="{Binding Visibility, ElementName=DesktopBall}">
+            <Ellipse.RenderTransform><ScaleTransform x:Name="ShadowScale"/></Ellipse.RenderTransform>
+        </Ellipse>
+        <Canvas Panel.ZIndex="1" x:Name="DesktopBall" Width="26" Height="26" Cursor="Hand"
+                Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+            <Canvas.RenderTransform><ScaleTransform x:Name="BallScale"/></Canvas.RenderTransform>
+            <Ellipse Width="26" Height="26" Fill="#E04A2A" Stroke="#1B1512" StrokeThickness="2"/>
+            <Path Stroke="#FFF1CF" StrokeThickness="2" Data="M3,9 Q15,12 17,3 M9,23 Q12,14 23,17">
+                <Path.RenderTransform><RotateTransform x:Name="BallSpin" CenterX="13" CenterY="13"/></Path.RenderTransform>
+            </Path>
+            <Ellipse Canvas.Left="6" Canvas.Top="5" Width="5" Height="4" Fill="#C0FFF6D9"/>
+        </Canvas>
         <Image x:Name="Dog"
                Width="128"
                Stretch="Uniform"
                RenderOptions.BitmapScalingMode="NearestNeighbor"
                Cursor="Hand"
-               ToolTip="Pawse — click to nap, drag to move">
+               ToolTip="Double-click to pet, click to nap, drag to move">
             <Image.RenderTransform>
                 <ScaleTransform x:Name="DogFlip" ScaleX="1" />
             </Image.RenderTransform>
         </Image>
+        <TextBlock x:Name="PetHearts" Text="♥" FontSize="28" FontWeight="Bold"
+                   Foreground="#E04A2A" Visibility="Collapsed"
+                   IsHitTestVisible="False" />
         <Border x:Name="Bubble"
                 Background="White"
                 BorderBrush="#5B3A1E"

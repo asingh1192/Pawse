@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Pawse.App</RootNamespace>
     <AssemblyName>Pawse</AssemblyName>
+    <Version>0.7.0</Version>
     <UseWPF>true</UseWPF>
     <!-- WinForms is used only for the system-tray NotifyIcon. -->
     <UseWindowsForms>true</UseWindowsForms>

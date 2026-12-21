@@ -28,6 +28,8 @@ public partial class DashboardWindow : Window
         Action applySettings,
         Action togglePause,
         Action testSlap,
+        Action petDog,
+        Func<bool> startDesktopFetch,
         Func<string> statusText,
         Func<string?> whitelistCurrent,
         Action<string> removeWhitelist)
@@ -42,6 +44,17 @@ public partial class DashboardWindow : Window
         _removeWhitelist = removeWhitelist;
 
         DogImage.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/sit.png"));
+        PetButton.Click += (_, _) => petDog();
+        DogImage.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount % 2 == 0) petDog();
+        };
+        FetchButton.Click += (_, _) =>
+        {
+            StatusText.Text = startDesktopFetch()
+                ? "Flick the desktop ball in any direction."
+                : _statusText();
+        };
         RefreshStatus();
 
         DogNameBox.Text = settings.DogName;

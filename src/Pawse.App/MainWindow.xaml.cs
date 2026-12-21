@@ -57,6 +57,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _cursorTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly DispatcherTimer _singleClickTimer = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private System.Windows.Forms.NotifyIcon? _tray;
@@ -68,7 +69,16 @@ public partial class MainWindow : Window
     private double _fallVelocity;
     private bool _paused;
     private bool _dragging;
-    private bool _dragMoved;
+    private bool _warningPress;
+    private TimeSpan _pressTime;
+    private bool _ballDragging;
+    private FetchBall? _flight;
+    private bool _petClick;
+    private bool _fetchChasing;
+    private Point _ballPosition;
+    private readonly Queue<(TimeSpan Time, Point Position)> _samples = new();
+    private string? _reaction;
+    private DateTime _petEffectUntil;
     private Point _dragStart;
     private double _dragOffsetX;
     private double _dragOffsetY;
@@ -88,7 +98,46 @@ public partial class MainWindow : Window
         Dog.MouseLeftButtonDown += OnDogMouseDown;
         Dog.MouseMove += OnDogMouseMove;
         Dog.MouseLeftButtonUp += OnDogMouseUp;
+        Dog.LostMouseCapture += (_, _) =>
+        {
+            if (!_dragging) return;
+            _dragging = false;
+            _brain.EndHold();
+            ReevaluateForeground();
+        };
+        _singleClickTimer.Tick += (_, _) =>
+        {
+            _singleClickTimer.Stop();
+            ToggleDogNap();
+        };
+        DesktopBall.MouseLeftButtonDown += (_, e) =>
+        {
+            _ballDragging = DesktopBall.CaptureMouse();
+            _samples.Clear();
+            RecordBall(e.GetPosition(Stage));
+            e.Handled = true;
+        };
+        DesktopBall.MouseMove += (_, e) =>
+        {
+            if (_ballDragging) RecordBall(e.GetPosition(Stage));
+        };
+        DesktopBall.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!_ballDragging) return;
+            RecordBall(e.GetPosition(Stage));
+            _ballDragging = false;
+            DesktopBall.ReleaseMouseCapture();
+            var first = _samples.Peek();
+            double seconds = Math.Max(0.016, (_clock.Elapsed - first.Time).TotalSeconds);
+            Vector velocity = (_ballPosition - first.Position) / seconds;
+            if (velocity.Length > 2400) velocity *= 2400 / velocity.Length;
+            _flight = new FetchBall(_ballPosition.X, _ballPosition.Y, velocity.X, velocity.Y);
+            DesktopBall.IsHitTestVisible = false;
+            _bubbleOverrideUntil = DateTime.MinValue;
+            e.Handled = true;
+        };
 
+        DesktopBall.LostMouseCapture += (_, _) => _ballDragging = false;
         _frameTimer.Tick += OnFrame;
         _cursorTimer.Tick += OnCursorPoll;
         _pollTimer.Tick += (_, _) => _watcher.Poll();
@@ -164,9 +213,30 @@ public partial class MainWindow : Window
         }
 
         VerifyDriftStillReal();
+        if (!CanFetch)
+        {
+            CancelFetchForGuard();
+        }
+        else if (_flight is { } ball)
+        {
+            ball.Advance(dt, Width, Height);
+            var next = new Point(ball.X, ball.Y);
+            Vector travel = next - _ballPosition;
+            BallSpin.Angle += (travel.X + travel.Y * 0.5) * 180 / (Math.PI * FetchBall.Radius);
+            PositionBall(next, ball.Elevation);
+            if (ball.Stopped)
+            {
+                _flight = null;
+                _fetchChasing = true;
+            }
+        }
 
         if (_focus.Phase != _lastPhase)
         {
+            if (_focus.Phase != FocusPhase.Clean)
+            {
+                _petEffectUntil = DateTime.MinValue;
+            }
             if (_focus.Phase == FocusPhase.Warning)
             {
                 _settings.BumpStat("warning");
@@ -194,7 +264,31 @@ public partial class MainWindow : Window
             // While a distraction is being judged the dog stays put:
             // sitting/warning poses must never slide across the screen.
             // The one deliberate exception is the Phase 4 run to the tab.
-            if (!_paused && _focus.Phase == FocusPhase.Clean)
+            if (_fetchChasing && _focus.Phase == FocusPhase.Clean)
+            {
+                _renderXSet = true;
+                double targetX = Math.Clamp(_ballPosition.X - DogWidth / 2, 0, Width - DogWidth);
+                double targetY = Math.Clamp(_ballPosition.Y - _dogHeight / 2, 0, LaneY());
+                double dx = targetX - _renderX;
+                double dy = targetY - _dogY;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                double fraction = Math.Min(1, 740 * dt / Math.Max(1, distance));
+                _renderX += dx * fraction;
+                _dogY += dy * fraction;
+                if (Math.Abs(dx) < 5 && Math.Abs(dy) < 5)
+                {
+                    _fetchChasing = false;
+                    DesktopBall.Visibility = Visibility.Collapsed;
+                    _brain.PlaceAt(_renderX);
+                    _renderXSet = false;
+                    React("Got it! ♥");
+                }
+            }
+            else if (Reacting || DesktopBall.Visibility == Visibility.Visible)
+            {
+                // Hold the pose at the catch until the reaction finishes.
+            }
+            else if (!_paused && _focus.Phase == FocusPhase.Clean && !Dog.IsMouseCaptured && !_singleClickTimer.IsEnabled)
             {
                 _brain.Update(dt);
                 _renderX = _brain.X;
@@ -239,6 +333,7 @@ public partial class MainWindow : Window
     {
         DogState state = _dragging
             ? DogState.Grabbed
+            : Reacting ? DogState.Happy
             : _paused || OffDuty ? DogState.Sleep
             : _brain.IsNapping ? DogState.Sleep
             : _focus.Phase switch
@@ -248,39 +343,54 @@ public partial class MainWindow : Window
                 FocusPhase.Warning => DogState.Warn,
                 FocusPhase.Slapped => DogState.Slap,
                 FocusPhase.Watching or FocusPhase.Snoozed => DogState.Sit,
-                _ => _brain.State,
+                _ => _fetchChasing ? DogState.Run : DesktopBall.IsVisible ? DogState.Sit : _brain.State,
             };
 
         if (state != _shownState)
         {
+            bool grounded = _dogY >= LaneY();
             _shownState = state;
             BitmapImage sprite = _sprites[state];
             Dog.Source = sprite;
             _dogHeight = DogWidth * sprite.PixelHeight / sprite.PixelWidth;
             Dog.Height = _dogHeight;
-            if (!_dragging && _dogY > LaneY())
+            if (grounded || _dogY > LaneY())
             {
                 _dogY = LaneY();
             }
         }
 
         // Walk bob: a tiny hop makes one walk frame feel alive.
-        double bob = state == DogState.Walk
-            ? Math.Abs(Math.Sin(timeSeconds * 9)) * 4
-            : 0;
+        double bob = state switch
+        {
+            DogState.Walk => Math.Abs(Math.Sin(timeSeconds * 9)) * 4,
+            DogState.Run => Math.Abs(Math.Sin(timeSeconds * 16)) * 5,
+            DogState.Happy => Math.Abs(Math.Sin((_petEffectUntil - DateTime.Now).TotalSeconds * 7)) * 4,
+            _ => 0,
+        };
 
         Canvas.SetLeft(Dog, _renderX);
         Canvas.SetTop(Dog, _dogY - bob);
+        if (state == DogState.Happy && Dog.IsVisible)
+        {
+            double progress = Math.Clamp(1 - (_petEffectUntil - DateTime.Now).TotalSeconds / 2, 0, 1);
+            PetHearts.Visibility = Visibility.Visible;
+            PetHearts.Opacity = Math.Min(1, 2 * (1 - progress));
+            Canvas.SetLeft(PetHearts, _renderX + 51 + Math.Sin(progress * 9) * 9);
+            Canvas.SetTop(PetHearts, Math.Max(0, _dogY + 8 - progress * 54));
+        }
+        else PetHearts.Visibility = Visibility.Collapsed;
         RenderBubble();
         DogFlip.CenterX = DogWidth / 2;
         DogFlip.ScaleX = _focus.Phase == FocusPhase.Warning && _slapTarget is not null
             ? Math.Sign(_slapTarget.Value.X - (_renderX + DogWidth / 2)) is var sign && sign != 0 ? sign : 1
+            : _fetchChasing ? Math.Sign(_ballPosition.X - (_renderX + DogWidth / 2)) is var fetchSign && fetchSign != 0 ? fetchSign : 1
             : _brain.Direction;
     }
 
     private void RenderBubble()
     {
-        string? text = DateTime.Now < _bubbleOverrideUntil ? _bubbleOverride
+        string? text = Reacting ? _reaction : DateTime.Now < _bubbleOverrideUntil ? _bubbleOverride
             : (_paused || _brain.IsNapping) ? null : _focus.Phase switch
         {
             FocusPhase.Watching =>
@@ -305,7 +415,8 @@ public partial class MainWindow : Window
         Bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double x = Math.Clamp(_renderX + DogWidth / 2 - Bubble.DesiredSize.Width / 2,
             0, Math.Max(0, Width - Bubble.DesiredSize.Width));
-        double y = Math.Max(0, _dogY - Bubble.DesiredSize.Height - 8);
+        double y = _dogY - Bubble.DesiredSize.Height - (Reacting ? 50 : 8);
+        if (y < 0) y = _dogY + _dogHeight + 4;
         Canvas.SetLeft(Bubble, x);
         Canvas.SetTop(Bubble, y);
     }
@@ -317,7 +428,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_dragging)
+        if (Dog.IsMouseCaptured)
         {
             OverlayWindow.SetClickThrough(_hwnd, clickThrough: false);
             return;
@@ -333,19 +444,24 @@ public partial class MainWindow : Window
             x >= Left + _renderX && x <= Left + _renderX + DogWidth &&
             y >= Top + _dogY && y <= Top + _dogY + _dogHeight;
 
-        OverlayWindow.SetClickThrough(_hwnd, clickThrough: !overDog);
+        bool overBall = DesktopBall.IsVisible && DesktopBall.IsHitTestVisible
+            && x >= Left + _ballPosition.X - 13 && x <= Left + _ballPosition.X + 13
+            && y >= Top + _ballPosition.Y - 13 && y <= Top + _ballPosition.Y + 13;
+        OverlayWindow.SetClickThrough(_hwnd, clickThrough: !(overDog || overBall || _ballDragging));
     }
 
     private void OnDogMouseDown(object sender, MouseButtonEventArgs e)
     {
+        // WPF reports the click count on press. Cancel a pending nap before release.
+        _petClick = _singleClickTimer.IsEnabled && e.ClickCount >= 2;
+        _singleClickTimer.Stop();
+        _pressTime = _clock.Elapsed;
+        _warningPress = _focus.Phase == FocusPhase.Warning;
         // Grabbing during the warning buys a (shrinking) snooze.
         if (_focus.GrabDog())
         {
             _settings.BumpStat("snooze");
         }
-        _brain.BeginHold(); // freeze brain + facing: no left/right fidget while dragged
-        _dragging = true;
-        _dragMoved = false;
         _dragStart = e.GetPosition(this);
         _dragOffsetX = _dragStart.X - _renderX;
         _dragOffsetY = _dragStart.Y - _dogY;
@@ -354,43 +470,55 @@ public partial class MainWindow : Window
 
     private void OnDogMouseMove(object sender, MouseEventArgs e)
     {
-        if (!_dragging)
-        {
-            return;
-        }
+        if (!Dog.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
 
         Point pos = e.GetPosition(this);
-        if (Math.Abs(pos.X - _dragStart.X) + Math.Abs(pos.Y - _dragStart.Y) > 5)
+        if (!_dragging)
         {
-            _dragMoved = true;
+            // A click must never enter the hold/release cycle, which picks a new walk target.
+            if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            _dragging = true;
+            _brain.BeginHold();
         }
 
-        if (_dragMoved)
-        {
-            _brain.PlaceAt(pos.X - _dragOffsetX);
-            _renderX = _brain.X;
-            _renderXSet = true;
-            _dogY = Math.Clamp(pos.Y - _dragOffsetY, 0, Math.Max(0, Height - _dogHeight));
-            _fallVelocity = 0;
-        }
+        _brain.PlaceAt(pos.X - _dragOffsetX);
+        _renderX = _brain.X;
+        _renderXSet = true;
+        _dogY = Math.Clamp(pos.Y - _dragOffsetY, 0, Math.Max(0, Height - _dogHeight));
+        _fallVelocity = 0;
     }
 
     private void OnDogMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_dragging)
+        if (!Dog.IsMouseCaptured) return;
+        bool dragged = _dragging;
+        Dog.ReleaseMouseCapture();
+        if (dragged || _warningPress) return;
+        if (_petClick)
         {
+            PetDog();
             return;
         }
+        if (_paused) return;
 
-        _dragging = false;
-        Dog.ReleaseMouseCapture();
-        _brain.EndHold();
-
-        if (!_dragMoved && !_paused)
+        // Windows measures double clicks from the first press, not the release.
+        var window = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime);
+        var remaining = window - (_clock.Elapsed - _pressTime);
+        if (remaining <= TimeSpan.Zero) ToggleDogNap();
+        else
         {
-            _brain.ToggleNap(); // a plain click: nap / wake
-            UpdateWatcher();
+            _singleClickTimer.Interval = remaining;
+            _singleClickTimer.Start();
         }
+    }
+
+    private void ToggleDogNap()
+    {
+        if (_paused || _focus.Phase == FocusPhase.Warning) return;
+        _petEffectUntil = DateTime.MinValue;
+        _brain.ToggleNap();
+        UpdateWatcher();
         ReevaluateForeground();
     }
 
@@ -495,12 +623,88 @@ public partial class MainWindow : Window
             return;
         }
         _dashboard = new DashboardWindow(
-            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, StatusText, WhitelistCurrent, RemoveWhitelist);
+            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, PetDog, StartDesktopFetch, StatusText, WhitelistCurrent, RemoveWhitelist);
         _dashboard.Closed += (_, _) => ReevaluateForeground();
         _dashboard.Show();
     }
 
     private void OpenSettings() => OpenDashboard();
+
+    private bool CanFetch => _focus.Phase == FocusPhase.Clean && !_paused && !OffDuty
+        && !_brain.IsNapping && Dog.Visibility == Visibility.Visible;
+
+    private bool Reacting => _focus.Phase == FocusPhase.Clean && DateTime.Now < _petEffectUntil;
+
+    private void React(string message)
+    {
+        _reaction = message;
+        _petEffectUntil = DateTime.Now.AddSeconds(2);
+    }
+
+    private void PetDog()
+    {
+        _singleClickTimer.Stop();
+        if (_focus.Phase == FocusPhase.Clean) React(PetMessages.Next());
+    }
+
+    private bool StartDesktopFetch()
+    {
+        if (!CanFetch) return false;
+        CancelFetchForGuard();
+        _singleClickTimer.Stop();
+        _petEffectUntil = DateTime.MinValue;
+        DesktopBall.IsHitTestVisible = true;
+        DesktopBall.Visibility = Visibility.Visible;
+        PositionBall(new Point(_renderX + 180 < Width - 13 ? _renderX + 180 : _renderX - 52, Height - 32));
+        _bubbleOverride = "Drag and throw the ball!";
+        _bubbleOverrideUntil = DateTime.Now.AddSeconds(2);
+        return true;
+    }
+
+    private void CancelFetchForGuard()
+    {
+        if (DesktopBall.Visibility != Visibility.Visible) return;
+        _fetchChasing = false;
+        _flight = null;
+        _ballDragging = false;
+        DesktopBall.ReleaseMouseCapture();
+        DesktopBall.Visibility = Visibility.Collapsed;
+        _brain.PlaceAt(_renderX);
+        _renderXSet = false;
+        _dogY = LaneY();
+        _fallVelocity = 0;
+        _bubbleOverride = null;
+        _bubbleOverrideUntil = DateTime.MinValue;
+    }
+
+    private void PositionBall(Point point, double elevation = 0)
+    {
+        const double radius = FetchBall.Radius;
+        double x = Math.Clamp(point.X, radius, Width - radius);
+        double y = Math.Clamp(point.Y, radius, Height - radius);
+        _ballPosition = new Point(x, y);
+
+        // Project the hop toward the viewer. Keep the shadow and chase target on the floor.
+        double rise = Math.Min(1, elevation / 80);
+        double scale = 1 + 0.3 * rise;
+        double inset = radius * scale;
+        BallScale.ScaleX = BallScale.ScaleY = scale;
+        Canvas.SetLeft(DesktopBall, Math.Clamp(x, inset, Width - inset) - radius);
+        Canvas.SetTop(DesktopBall, Math.Clamp(y - elevation * 0.72, inset, Height - inset) - radius);
+        Canvas.SetLeft(BallShadow, x - radius);
+        Canvas.SetTop(BallShadow, y + 5);
+        BallShadow.Opacity = 0.52 - 0.34 * rise;
+        ShadowScale.ScaleX = ShadowScale.ScaleY = 1 - 0.38 * rise;
+    }
+
+    private void RecordBall(Point point)
+    {
+        PositionBall(point);
+        var now = _clock.Elapsed;
+        _samples.Enqueue((now, _ballPosition));
+        while ((now - _samples.Peek().Time).TotalMilliseconds > 100)
+            _samples.Dequeue();
+    }
 
     private void UpdateWatcher()
     {

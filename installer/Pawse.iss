@@ -5,7 +5,7 @@
 ; Per-user install, no admin rights, matching Pawse's privacy stance.
 
 #define MyAppName "Pawse"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.7.0"
 #define MyAppPublisher "asingh1192"
 #define MyAppExeName "Pawse.exe"
 
