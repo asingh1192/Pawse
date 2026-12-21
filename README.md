@@ -18,6 +18,13 @@ The build is unsigned, so Windows SmartScreen may display a warning.
 To verify the download, compare the output of `Get-FileHash .\Pawse-win-x64.zip`
 with the SHA-256 value in `SHA256SUMS.txt` from the same release.
 
+## Startup fix in v0.7.1
+
+If v0.7.0 closed immediately after launch, download the latest ZIP above
+and extract it to a new folder. The updated executable includes the native
+Windows desktop libraries that were missing from the original ZIP.
+Your settings carry over automatically.
+
 ## What’s new in v0.7.0
 
 | Gesture | What Milo does |

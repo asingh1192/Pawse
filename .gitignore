@@ -4,5 +4,6 @@ obj/
 .vs/
 TestResults/
 publish/
+dist/
 .tmp/
 publish-compressed/

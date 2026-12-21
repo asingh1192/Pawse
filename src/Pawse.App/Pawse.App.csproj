@@ -6,7 +6,9 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Pawse.App</RootNamespace>
     <AssemblyName>Pawse</AssemblyName>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
+    <!-- The ZIP and installer distribute only Pawse.exe. Bundle WPF's native DLLs too. -->
+    <IncludeNativeLibrariesForSelfExtract Condition="'$(PublishSingleFile)' == 'true'">true</IncludeNativeLibrariesForSelfExtract>
     <UseWPF>true</UseWPF>
     <!-- WinForms is used only for the system-tray NotifyIcon. -->
     <UseWindowsForms>true</UseWindowsForms>

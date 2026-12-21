@@ -84,7 +84,7 @@ public partial class MainWindow : Window
     private double _dragOffsetY;
     private TimeSpan _lastFrame;
 
-    public MainWindow()
+    public MainWindow(bool smokeTest = false)
     {
         InitializeComponent();
         RebuildMatcher();
@@ -93,6 +93,11 @@ public partial class MainWindow : Window
         _focus.SlapDue += OnSlapDue;
         LoadSprites();
         FitToWorkArea();
+        if (smokeTest)
+        {
+            Closed += (_, _) => _watcher.Dispose();
+            return;
+        }
         BuildTrayIcon();
 
         Dog.MouseLeftButtonDown += OnDogMouseDown;
