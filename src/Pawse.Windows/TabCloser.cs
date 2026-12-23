@@ -41,7 +41,8 @@ public static class TabCloser
     }
 
     public static bool TryCloseSelectedTab(
-        IntPtr browserHwnd, string? expectedTabNamePart = null, string? windowTitle = null)
+        IntPtr browserHwnd, string? expectedTabNamePart = null, string? windowTitle = null,
+        Action<TabCloseTarget>? onClosed = null)
     {
         AutomationElement? button = FindButton(browserHwnd, windowTitle, out string tabName, null);
         if (button is null)
@@ -60,7 +61,11 @@ public static class TabCloser
         if (button.TryGetCurrentPattern(InvokePattern.Pattern, out object pattern)
             && pattern is InvokePattern invoke)
         {
+            // The button disappears when invoked. Capture its actual position first.
+            var rect = onClosed is null ? System.Windows.Rect.Empty : button.Current.BoundingRectangle;
             invoke.Invoke();
+            if (!rect.IsEmpty && rect.Width > 0 && rect.Height > 0)
+                onClosed?.Invoke(new TabCloseTarget(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2, tabName));
             return true;
         }
 

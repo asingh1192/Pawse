@@ -22,6 +22,7 @@ public sealed class SettingsStore
     public double WarningSeconds { get; set; } = 3;
     public string SnoozePreset { get; set; } = "strict"; // strict | gentle
     public bool HasSeenWelcome { get; set; }
+    public Companion? Animal { get; set; }
     public string DogName { get; set; } = "Milo";
 
     // Daily stats: counts only, reset when the date changes.
@@ -72,6 +73,8 @@ public sealed class SettingsStore
                 SettingsStore loaded =
                     JsonSerializer.Deserialize<SettingsStore>(File.ReadAllText(FilePath))
                     ?? new SettingsStore();
+                if (loaded.Animal is { } animal && !Enum.IsDefined(animal))
+                    loaded.Animal = null;
                 loaded.Whitelist = loaded.Whitelist
                     .Select(t => t.Trim())
                     .Where(t => t.Length > 0)

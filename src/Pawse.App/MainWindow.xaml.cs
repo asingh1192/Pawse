@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     private readonly WanderBrain _brain = new();
     private readonly WindowWatcher _watcher = new();
     private DistractionMatcher _matcher = new();
-    private readonly SettingsStore _settings = SettingsStore.Load();
+    private readonly SettingsStore _settings;
     private FocusEngine _focus = null!; // created in constructor from settings
     private DebugWindow? _debug;
     private ForegroundWindow _foreground = ForegroundWindow.None;
@@ -53,7 +53,7 @@ public partial class MainWindow : Window
     private DateTime _ignoredSince = DateTime.MaxValue;
     private string? _lastDistractionTitle;
     private bool _wasOffDuty;
-    private readonly Dictionary<DogState, BitmapImage> _sprites = new();
+    private readonly Dictionary<DogState, BitmapSource> _sprites = new();
     private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _cursorTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
@@ -79,13 +79,15 @@ public partial class MainWindow : Window
     private readonly Queue<(TimeSpan Time, Point Position)> _samples = new();
     private string? _reaction;
     private DateTime _petEffectUntil;
+    private TimeSpan _scratchStart;
     private Point _dragStart;
     private double _dragOffsetX;
     private double _dragOffsetY;
     private TimeSpan _lastFrame;
 
-    public MainWindow(bool smokeTest = false)
+    public MainWindow(SettingsStore settings, bool smokeTest = false)
     {
+        _settings = settings;
         InitializeComponent();
         RebuildMatcher();
         _focus = new FocusEngine(CurrentFocusSettings());
@@ -193,11 +195,11 @@ public partial class MainWindow : Window
     {
         foreach (DogState state in Enum.GetValues<DogState>())
         {
-            string name = state.ToString().ToLowerInvariant();
-            var image = new BitmapImage(new Uri($"pack://application:,,,/Assets/{name}.png"));
-            image.Freeze();
-            _sprites[state] = image;
+            _sprites[state] = Companions.Sprite(_settings.Animal ?? Companion.Dog, state);
         }
+        _shownState = (DogState)(-1);
+        _petEffectUntil = DateTime.MinValue;
+        ClawFlash.Visibility = Visibility.Collapsed;
     }
 
     private void OnFrame(object? sender, EventArgs e)
@@ -355,7 +357,7 @@ public partial class MainWindow : Window
         {
             bool grounded = _dogY >= LaneY();
             _shownState = state;
-            BitmapImage sprite = _sprites[state];
+            BitmapSource sprite = _sprites[state];
             Dog.Source = sprite;
             _dogHeight = DogWidth * sprite.PixelHeight / sprite.PixelWidth;
             Dog.Height = _dogHeight;
@@ -366,11 +368,21 @@ public partial class MainWindow : Window
         }
 
         // Walk bob: a tiny hop makes one walk frame feel alive.
+        double remaining = (_petEffectUntil - DateTime.Now).TotalSeconds;
+        PetTilt.CenterY = _dogHeight * 0.7;
+        PetTilt.Angle = state != DogState.Happy ? 0 : _settings.Animal switch
+        {
+            Companion.Cat => 6 * Math.Sin(remaining * 8),
+            Companion.Panda => 2.5 * Math.Sin(remaining * 17),
+            _ => 0,
+        };
         double bob = state switch
         {
             DogState.Walk => Math.Abs(Math.Sin(timeSeconds * 9)) * 4,
             DogState.Run => Math.Abs(Math.Sin(timeSeconds * 16)) * 5,
-            DogState.Happy => Math.Abs(Math.Sin((_petEffectUntil - DateTime.Now).TotalSeconds * 7)) * 4,
+            DogState.Happy when _settings.Animal == Companion.Cat => 5,
+            DogState.Happy when _settings.Animal == Companion.Panda => 2 * Math.Abs(Math.Sin(remaining * 9)),
+            DogState.Happy => Math.Abs(Math.Sin(remaining * 7)) * 4,
             _ => 0,
         };
 
@@ -385,6 +397,17 @@ public partial class MainWindow : Window
             Canvas.SetTop(PetHearts, Math.Max(0, _dogY + 8 - progress * 54));
         }
         else PetHearts.Visibility = Visibility.Collapsed;
+        if (ClawFlash.Visibility == Visibility.Visible)
+        {
+            // The paw strikes first. Draw downward, then leave just the three cuts.
+            double age = (_clock.Elapsed - _scratchStart).TotalSeconds;
+            double sweep = Math.Clamp((age - 0.05) / 0.15, 0, 1);
+            ScratchReveal.Rect = new Rect(-3, -3, 70, 64 * sweep);
+            Canvas.SetTop(ClawIcon, 1 + 24 * sweep);
+            ClawIcon.Opacity = Math.Clamp((0.36 - age) / 0.16, 0, 1);
+            ClawFlash.Opacity = Math.Clamp((1.25 - age) / 0.42, 0, 1);
+            if (age >= 1.25 || !Dog.IsVisible) ClawFlash.Visibility = Visibility.Collapsed;
+        }
         RenderBubble();
         DogFlip.CenterX = DogWidth / 2;
         DogFlip.ScaleX = _focus.Phase == FocusPhase.Warning && _slapTarget is not null
@@ -628,7 +651,7 @@ public partial class MainWindow : Window
             return;
         }
         _dashboard = new DashboardWindow(
-            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, PetDog, StartDesktopFetch, StatusText, WhitelistCurrent, RemoveWhitelist);
+            _settings, ApplySettings, TogglePause, TestCloseCurrentTab, PetDog, StartDesktopFetch, StatusText, WhitelistCurrent, RemoveWhitelist, LoadSprites);
         _dashboard.Closed += (_, _) => ReevaluateForeground();
         _dashboard.Show();
     }
@@ -649,7 +672,7 @@ public partial class MainWindow : Window
     private void PetDog()
     {
         _singleClickTimer.Stop();
-        if (_focus.Phase == FocusPhase.Clean) React(PetMessages.Next());
+        if (_focus.Phase == FocusPhase.Clean) React(PetMessages.Next(_settings.Animal ?? Companion.Dog));
     }
 
     private bool StartDesktopFetch()
@@ -972,6 +995,30 @@ public partial class MainWindow : Window
             $"close button at {target.CenterX:0},{target.CenterY:0}");
     }
 
+    private void ShowClaws(TabCloseTarget target)
+    {
+        if (_settings.Animal != Companion.Cat || !Dog.IsVisible) return;
+        Point hit = Stage.PointFromScreen(new Point(target.CenterX, target.CenterY));
+        if (!new Rect(Stage.RenderSize).Contains(hit)) return;
+        Canvas.SetLeft(ClawFlash, Math.Clamp(hit.X - 32, 0, Width - 64));
+        Canvas.SetTop(ClawFlash, Math.Clamp(hit.Y - 29, 0, Height - 58));
+        Canvas.SetLeft(ClawIcon, hit.X > Width - 75 ? -34 : 63);
+        _scratchStart = _clock.Elapsed;
+        ScratchReveal.Rect = Rect.Empty;
+        ClawIcon.Opacity = 1;
+        ClawFlash.Opacity = 1;
+        ClawFlash.Visibility = Visibility.Visible;
+    }
+
+    private async Task<bool> CloseTabAsync(IntPtr hwnd, string? tab = null, string? title = null)
+    {
+        TabCloseTarget? impact = null;
+        Action<TabCloseTarget>? capture = _settings.Animal == Companion.Cat ? hit => impact = hit : null;
+        bool closed = await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd, tab, title, capture));
+        if (closed && impact != null) ShowClaws(impact);
+        return closed;
+    }
+
     private async void OnSlapDue(string distraction)
     {
         if (!StillDistracted())
@@ -986,7 +1033,7 @@ public partial class MainWindow : Window
         string? expectedTab = _slapTargetTab;
         bool closed = hwnd != IntPtr.Zero
             && BrowserProcesses.Contains(_foreground.ProcessName)
-            && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd, expectedTab, _foreground.Title));
+            && await CloseTabAsync(hwnd, expectedTab, _foreground.Title);
 
         if (closed)
         {
@@ -1011,7 +1058,7 @@ public partial class MainWindow : Window
     {
         IntPtr hwnd = _foreground.Handle;
         bool closed = hwnd != IntPtr.Zero
-            && await Task.Run(() => TabCloser.TryCloseSelectedTab(hwnd));
+            && await CloseTabAsync(hwnd);
         _bubbleOverride = closed
             ? "Test slap worked! Ctrl+Shift+T restores"
             : "Test: close button not found here";
@@ -1073,7 +1120,7 @@ public partial class MainWindow : Window
         _tray = new System.Windows.Forms.NotifyIcon
         {
             Icon = LoadTrayIcon(),
-            Text = "Pawse — click the dog to nap, drag to move",
+            Text = "Pawse — click to nap, double-click to pet, drag to move",
             Visible = true,
             ContextMenuStrip = menu,
         };

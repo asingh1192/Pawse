@@ -16,11 +16,15 @@ internal static class PetMessages
 
     private static int _previous = -1;
 
-    public static string Next()
+    private static readonly string[] Cat = ["Prrrrrr!", "Belly rubs!", "Paws up!", "Purrfect!", "Right there!", "Happy whiskers!"];
+    private static readonly string[] Panda = ["Crunch, crunch!", "Sweet sugar cane!", "One more bite!", "Snack break!", "Munch munch!", "Happy panda!"];
+
+    public static string Next(Companion pet)
     {
-        int index = Random.Shared.Next(_previous < 0 ? Messages.Length : Messages.Length - 1);
-        if (_previous >= 0 && index >= _previous) index++;
+        var lines = pet switch { Companion.Cat => Cat, Companion.Panda => Panda, _ => Messages };
+        int index;
+        do index = Random.Shared.Next(lines.Length); while (index == _previous);
         _previous = index;
-        return Messages[index];
+        return lines[index];
     }
 }

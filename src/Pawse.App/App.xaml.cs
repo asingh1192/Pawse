@@ -11,14 +11,23 @@ public partial class App : Application
         if (e.Args.Contains("--smoke-test"))
         {
             base.OnStartup(e);
-            // Exercise native WPF window creation without starting a focus session.
-            var probe = new MainWindow(smokeTest: true) { Opacity = 0 };
-            probe.Loaded += (_, _) => Dispatcher.InvokeAsync(() => Shutdown(0));
-            probe.Show();
+            // Verify the packaged picker and all poses without using the user's settings.
+            var picker = new CompanionWindow(Companion.Dog) { Opacity = 0 };
+            picker.Show();
+            foreach (var animal in Enum.GetValues<Companion>())
+            {
+                var probe = new MainWindow(new SettingsStore { Animal = animal }, smokeTest: true)
+                {
+                    Opacity = 0
+                };
+                probe.Show();
+                probe.Close();
+            }
+            Shutdown(0);
             return;
         }
 
-        // One dog per desktop. A second launch just exits quietly.
+        // One companion per desktop. A second launch just exits quietly.
         _singleInstance = new Mutex(initiallyOwned: true, "Pawse.SingleInstance", out bool isFirst);
         if (!isFirst)
         {
@@ -27,7 +36,20 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
-        new MainWindow().Show();
+        var settings = SettingsStore.Load();
+        if (settings.Animal is null)
+        {
+            var picker = new CompanionWindow(Companion.Dog);
+            if (picker.ShowDialog() != true)
+            {
+                Shutdown();
+                return;
+            }
+            settings.Animal = picker.Selected;
+            settings.Save();
+        }
+        MainWindow = new MainWindow(settings);
+        MainWindow.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

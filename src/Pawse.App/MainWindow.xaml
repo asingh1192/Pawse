@@ -31,7 +31,10 @@
                Cursor="Hand"
                ToolTip="Double-click to pet, click to nap, drag to move">
             <Image.RenderTransform>
-                <ScaleTransform x:Name="DogFlip" ScaleX="1" />
+                <TransformGroup>
+                    <ScaleTransform x:Name="DogFlip" ScaleX="1" />
+                    <RotateTransform x:Name="PetTilt" CenterX="64" />
+                </TransformGroup>
             </Image.RenderTransform>
         </Image>
         <TextBlock x:Name="PetHearts" Text="♥" FontSize="28" FontWeight="Bold"
@@ -49,5 +52,21 @@
                        FontWeight="SemiBold"
                        Foreground="#3A2410" />
         </Border>
+        <Canvas x:Name="ClawFlash" Panel.ZIndex="3" Width="64" Height="58"
+                IsHitTestVisible="False" Visibility="Collapsed">
+            <Canvas.Resources>
+                <PathGeometry x:Key="Scratches" Figures="M32,3 Q10,17 2,48 Q17,26 32,3 Z
+                    M47,2 Q23,19 15,55 Q31,31 47,2 Z M61,6 Q39,22 31,56 Q45,35 61,6 Z"/>
+            </Canvas.Resources>
+            <Canvas Width="64" Height="58">
+                <Canvas.Clip>
+                    <RectangleGeometry x:Name="ScratchReveal" Rect="-3,-3,70,0"/>
+                </Canvas.Clip>
+                <Path Data="{StaticResource Scratches}" Stroke="#FFF8E8" StrokeThickness="6" StrokeLineJoin="Round"/>
+                <Path Data="{StaticResource Scratches}" Fill="#F25937" Stroke="#54231C" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+            </Canvas>
+            <TextBlock x:Name="ClawIcon" Text="🐾" FontFamily="Segoe UI Emoji" FontSize="25"
+                       Foreground="#3B241A" Canvas.Top="13" Canvas.Left="63"/>
+        </Canvas>
     </Canvas>
 </Window>

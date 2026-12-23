@@ -1,7 +1,7 @@
 <Window x:Class="Pawse.App.DashboardWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Pawse — your focus dog"
+        Title="Pawse — your focus buddy"
         Width="860" Height="640"
         WindowStartupLocation="CenterScreen"
         Background="#F2E8D5">
@@ -135,7 +135,7 @@
                         <Path Stroke="#307EA6" StrokeThickness="3" StrokeLineJoin="Round" Margin="16,7,0,0"
                               Data="{StaticResource StarShape}"/>
                     </StackPanel>
-                    <TextBlock Text="your tiny focus dog — cut, paste, concentrate!"
+                    <TextBlock Text="your tiny focus buddy — cut, paste, concentrate!"
                                Style="{StaticResource Marker}" FontSize="17"
                                RenderTransformOrigin="0.5,0.5">
                         <TextBlock.RenderTransform>
@@ -149,7 +149,7 @@
                     <WrapPanel Margin="0,16,0,0">
                         <StackPanel VerticalAlignment="Top" Margin="0,6,0,0">
                             <StackPanel Orientation="Horizontal">
-                            <Button x:Name="PauseButton" Content="Pause the dog"
+                            <Button x:Name="PauseButton" Content="Pause guard"
                                     Style="{StaticResource StickerButton}" Margin="0,0,10,0" />
                             <Button x:Name="TestSlapButton" Content="Test the slap"
                                     Style="{StaticResource PoolButton}" />
@@ -180,7 +180,7 @@
                             </Path>
                             <StackPanel Margin="17,14,0,0">
                                 <TextBlock Text="tiny tip:" Style="{StaticResource Marker}" Foreground="#C53319" FontSize="17"/>
-                                <TextBlock Text="phone in another&#10;room = puppy happy!" Style="{StaticResource LabelText}" FontSize="14"/>
+                                <TextBlock Text="phone in another&#10;room = happy pet!" Style="{StaticResource LabelText}" FontSize="14"/>
                             </StackPanel>
                             <Path Stroke="#241D14" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Data="M143,37 A12,12 0 1 1 167,37 A12,12 0 1 1 143,37 M151,32 v3 M159,32 v3 M148,39 Q155,48 162,39"/>
@@ -201,7 +201,7 @@
                                   Data="M8,0 Q8,10 15,11 Q8,12 8,22 Q7,12 1,11 Q7,10 8,0Z M21,23 v10 M16,28 h10"/>
                         </Grid>
                         <Image x:Name="DogImage" Height="120" Width="150"
-                               Cursor="Hand" ToolTip="Double-click to pet the desktop dog"
+                               Cursor="Hand" ToolTip="Double-click to pet your focus buddy"
                                RenderOptions.BitmapScalingMode="NearestNeighbor" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
                             <Button x:Name="PetButton" Content="Pet" Style="{StaticResource PoolButton}"
@@ -213,8 +213,9 @@
                                    Style="{StaticResource Marker}" FontSize="18" Margin="0,4,0,0" />
                         <TextBlock x:Name="StatsText" TextAlignment="Center"
                                    FontFamily="Georgia" FontSize="13" Margin="0,2,0,0" />
-                        <TextBlock Text="★ ♥ 🐾" TextAlignment="Center" FontSize="15"
-                                   Foreground="#E04A2A" Margin="0,4,0,0" />
+                        <Button x:Name="SwitchPet" Content="Switch animal" FontFamily="Georgia"
+                                HorizontalAlignment="Center" Cursor="Hand" Foreground="#236B89"
+                                Background="Transparent" BorderThickness="0" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -241,7 +242,7 @@
                                 <Path.RenderTransform><RotateTransform Angle="-22"/></Path.RenderTransform>
                             </Path>
                         </Grid>
-                        <TextBlock Text="Your dog's name:" Margin="0,10,0,4" FontFamily="Georgia" />
+                        <TextBlock Text="Your pet's name:" Margin="0,10,0,4" FontFamily="Georgia" />
                         <TextBox x:Name="DogNameBox" Width="170" FontSize="16"
                                  HorizontalAlignment="Left"
                                  Padding="6,3" BorderBrush="#1B1512" BorderThickness="2" />
@@ -253,7 +254,7 @@
                             <TextBlock Text="seconds" VerticalAlignment="Center"
                                        Margin="8,0,0,0" FontFamily="Georgia" />
                         </StackPanel>
-                        <TextBlock Text="Warning countdown (grab-the-dog time):"
+                        <TextBlock Text="Warning countdown (time to grab your pet):"
                                    Margin="0,12,0,4" FontFamily="Georgia" />
                         <StackPanel Orientation="Horizontal">
                             <TextBox x:Name="WarningBox" Width="80" FontSize="16"

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media.Imaging;
 using Pawse.Core;
 
 namespace Pawse.App;
@@ -32,7 +31,8 @@ public partial class DashboardWindow : Window
         Func<bool> startDesktopFetch,
         Func<string> statusText,
         Func<string?> whitelistCurrent,
-        Action<string> removeWhitelist)
+        Action<string> removeWhitelist,
+        Action reloadSprites)
     {
         InitializeComponent();
         _settings = settings;
@@ -43,7 +43,19 @@ public partial class DashboardWindow : Window
         _whitelistCurrent = whitelistCurrent;
         _removeWhitelist = removeWhitelist;
 
-        DogImage.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/sit.png"));
+        DogImage.Source = Companions.Sprite(settings.Animal ?? Companion.Dog, DogState.Sit);
+        SwitchPet.Click += (_, _) =>
+        {
+            var picker = new CompanionWindow(settings.Animal ?? Companion.Dog)
+            {
+                Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            if (picker.ShowDialog() != true || picker.Selected == settings.Animal) return;
+            settings.Animal = picker.Selected;
+            settings.Save();
+            reloadSprites();
+            DogImage.Source = Companions.Sprite(picker.Selected, DogState.Sit);
+        };
         PetButton.Click += (_, _) => petDog();
         DogImage.MouseLeftButtonDown += (_, e) =>
         {
@@ -146,7 +158,7 @@ public partial class DashboardWindow : Window
         StatusText.Text = _statusText();
         StatsText.Text = _settings.StatsDate == DateTime.Now.ToString("yyyy-MM-dd")
             ? $"today: {_settings.StatsWarnings} warnings\n{_settings.StatsSnoozes} snoozes · {_settings.StatsSlaps} slaps"
-            : "today: no drifts yet!\ngood dog, good human";
+            : "today: no drifts yet!\ngood pet, good human";
     }
 
     private void AddCustomSite()
